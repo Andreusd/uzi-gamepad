@@ -1,0 +1,67 @@
+#!/bin/bash
+# Locked-down root helper for UziController HID slot reordering (P1 / P2 swap).
+# Installed to /usr/local/sbin/uzicontroller-hid-reorder (owned by root:root, mode 0755).
+#
+# Usage: uzicontroller-hid-reorder <driver:hid_id> <driver:hid_id> [...]
+# Example: uzicontroller-hid-reorder playstation:0005:054C:0CE6.0013 playstation:0005:054C:09CC.0012
+set -euo pipefail
+
+ARG_RE='^(playstation|sony|hid-generic|microsoft|nintendo|xpad):([0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})$'
+
+if [[ $# -lt 2 ]]; then
+  echo "Usage: $0 <driver:hid_id> <driver:hid_id> [...]" >&2
+  exit 2
+fi
+
+declare -a DRIVERS=()
+declare -a HID_IDS=()
+
+for arg in "$@"; do
+  if [[ ! "$arg" =~ $ARG_RE ]]; then
+    echo "Invalid controller HID specifier: $arg" >&2
+    exit 2
+  fi
+  drv="${BASH_REMATCH[1]}"
+  hid="${BASH_REMATCH[2]}"
+
+  if [[ ! -e "/sys/bus/hid/devices/${hid}" ]]; then
+    echo "HID device not found: ${hid}" >&2
+    exit 3
+  fi
+  if [[ ! -w "/sys/bus/hid/drivers/${drv}/unbind" || ! -w "/sys/bus/hid/drivers/${drv}/bind" ]]; then
+    echo "HID driver bind/unbind not writable: ${drv}" >&2
+    exit 3
+  fi
+
+  DRIVERS+=("$drv")
+  HID_IDS+=("$hid")
+done
+
+# 1. Unbind all specified HID devices so the kernel frees their js*/event* minor slots
+for i in "${!HID_IDS[@]}"; do
+  drv="${DRIVERS[$i]}"
+  hid="${HID_IDS[$i]}"
+  if [[ -e "/sys/bus/hid/drivers/${drv}/${hid}" ]]; then
+    echo -n "$hid" > "/sys/bus/hid/drivers/${drv}/unbind"
+  fi
+done
+
+sleep 0.25
+
+# 2. Rebind in the requested P1, P2, ... order, waiting for each input device to enumerate
+for i in "${!HID_IDS[@]}"; do
+  drv="${DRIVERS[$i]}"
+  hid="${HID_IDS[$i]}"
+  echo -n "$hid" > "/sys/bus/hid/drivers/${drv}/bind"
+
+  # Wait up to 2s for kernel input subsystem to create its js* device before binding the next
+  for _ in $(seq 1 20); do
+    if compgen -G "/sys/bus/hid/devices/${hid}/input/input*/js*" > /dev/null; then
+      break
+    fi
+    sleep 0.1
+  done
+  sleep 0.15
+done
+
+echo "Reordered HID devices: ${HID_IDS[*]}"

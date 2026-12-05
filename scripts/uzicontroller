@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+PROJECT_ROOT="$HOME/Documents/Projects/UziController"
+export PYTHONPATH="${PROJECT_ROOT}${PYTHONPATH:+:$PYTHONPATH}"
+exec /usr/bin/python3 -m uzicontroller.cli "$@"
