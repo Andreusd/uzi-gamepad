@@ -390,8 +390,6 @@ def reorder_controllers(cfg: AppConfig, ordered: list[ControllerInfo]) -> Action
         return ActionResult(False, "At least two controllers are required to reorder.", code="too_few")
 
     helper = cfg.reorder_helper
-    if not os.path.exists(helper) and os.path.exists("/usr/local/sbin/uzicontroller-hid-reorder"):
-        helper = "/usr/local/sbin/uzicontroller-hid-reorder"
     if not os.path.exists(helper):
         return ActionResult(
             False,
