@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate crisp, minimalist 24x24 system tray icons for UziController.
+"""Generate crisp, minimalist 24x24 system tray icons for UziGamepad.
 
-Matches the shared UziDrive / UziLibrary / UziClaw tray aesthetic:
+Matches the shared UziDrive / UziLibrary / UziClaw / UziPlex tray aesthetic:
 clean bright silhouette + minimal dark interior details + single bottom-right status dot.
 """
 
@@ -83,14 +83,14 @@ def draw_icon(
 
 def generate_all() -> None:
     ICONS_DIR.mkdir(parents=True, exist_ok=True)
-    # Clean up any legacy multi-badge icons
-    for old in ICONS_DIR.glob("uzicontroller-*-2.png"):
+    # Clean up any legacy icons
+    for old in ICONS_DIR.glob("uzicontroller-*.png"):
         old.unlink(missing_ok=True)
 
-    draw_icon(ICONS_DIR / "uzicontroller-ok.png", badge_rgba=(0.20, 0.85, 0.35, 1.0))
-    draw_icon(ICONS_DIR / "uzicontroller-low.png", badge_rgba=(0.95, 0.72, 0.15, 1.0))
-    draw_icon(ICONS_DIR / "uzicontroller-critical.png", badge_rgba=(0.92, 0.25, 0.22, 1.0))
-    draw_icon(ICONS_DIR / "uzicontroller-charging.png", badge_rgba=(0.22, 0.65, 1.00, 1.0))
+    draw_icon(ICONS_DIR / "uzigamepad-ok.png", badge_rgba=(0.20, 0.85, 0.35, 1.0))
+    draw_icon(ICONS_DIR / "uzigamepad-low.png", badge_rgba=(0.95, 0.72, 0.15, 1.0))
+    draw_icon(ICONS_DIR / "uzigamepad-critical.png", badge_rgba=(0.92, 0.25, 0.22, 1.0))
+    draw_icon(ICONS_DIR / "uzigamepad-charging.png", badge_rgba=(0.22, 0.65, 1.00, 1.0))
 
 
 if __name__ == "__main__":

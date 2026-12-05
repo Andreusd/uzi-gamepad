@@ -1,4 +1,4 @@
-"""Unit tests for UziController discovery, idle deadzone filtering, config, and helpers."""
+"""Unit tests for UziGamepad discovery, idle deadzone filtering, config, and helpers."""
 
 from __future__ import annotations
 
@@ -7,14 +7,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from uzicontroller.config import AppConfig, load_config, save_config
-from uzicontroller.devices import (
+from uzigamepad.config import AppConfig, load_config, save_config
+from uzigamepad.devices import (
     ControllerInfo,
     discover_controllers,
     find_controller,
     format_duration,
 )
-from uzicontroller.idle import EV_ABS, EV_KEY, AxisCalibration, is_meaningful_input
+from uzigamepad.idle import EV_ABS, EV_KEY, AxisCalibration, is_meaningful_input
 
 SAMPLE_PROC_INPUT = """\
 I: Bus=0005 Vendor=054c Product=09cc Version=8100
@@ -66,7 +66,7 @@ TEST_PROFILES = {
 }
 
 
-class TestUziController(unittest.TestCase):
+class TestUziGamepad(unittest.TestCase):
     def test_config_roundtrip_and_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg_path = Path(tmp) / "config.json"

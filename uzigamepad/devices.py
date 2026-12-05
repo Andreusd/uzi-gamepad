@@ -13,7 +13,7 @@ from typing import Optional
 
 from .config import AppConfig
 
-logger = logging.getLogger("uzicontroller.devices")
+logger = logging.getLogger("uzigamepad.devices")
 
 PROC_INPUT_DEVICES = Path("/proc/bus/input/devices")
 SYS_POWER_SUPPLY = Path("/sys/class/power_supply")
@@ -390,6 +390,8 @@ def reorder_controllers(cfg: AppConfig, ordered: list[ControllerInfo]) -> Action
         return ActionResult(False, "At least two controllers are required to reorder.", code="too_few")
 
     helper = cfg.reorder_helper
+    if not os.path.exists(helper) and os.path.exists("/usr/local/sbin/uzicontroller-hid-reorder"):
+        helper = "/usr/local/sbin/uzicontroller-hid-reorder"
     if not os.path.exists(helper):
         return ActionResult(
             False,
@@ -423,7 +425,7 @@ def reorder_controllers(cfg: AppConfig, ordered: list[ControllerInfo]) -> Action
         if "password is required" in err.lower() or "a password is required" in err.lower():
             return ActionResult(
                 False,
-                "Passwordless sudo rule for uzicontroller-hid-reorder is not installed. Run scripts/install.sh.",
+                "Passwordless sudo rule for uzigamepad-hid-reorder is not installed. Run scripts/install.sh.",
                 code="sudo_required",
             )
         return ActionResult(False, f"Reorder failed: {err or proc.returncode}", code="helper_error")

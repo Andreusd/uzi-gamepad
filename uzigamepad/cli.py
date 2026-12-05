@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Command-line interface for UziController."""
+"""Command-line interface for UziGamepad."""
 
 from __future__ import annotations
 
@@ -49,8 +49,8 @@ def _print_status_human(controllers: list[ControllerInfo]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="uzicontroller",
-        description="UziController — Battery monitoring, power-off, idle sleep, and P1/P2 reordering for Linux controllers.",
+        prog="uzigamepad",
+        description="UziGamepad — Battery monitoring, power-off, idle sleep, and P1/P2 reordering for Linux gamepads.",
     )
     parser.add_argument("--json", action="store_true", help="Output structured JSON")
     sub = parser.add_subparsers(dest="command", required=True)

@@ -15,7 +15,7 @@ from typing import Callable, Optional
 
 from .devices import ControllerInfo
 
-logger = logging.getLogger("uzicontroller.idle")
+logger = logging.getLogger("uzigamepad.idle")
 
 # Linux input_event on 64-bit: timeval (ll) + type (H) + code (H) + value (i) = 24 bytes
 _EVENT_STRUCT = struct.Struct("llHHi")
@@ -117,7 +117,7 @@ class IdleMonitor:
         if self._thread and self._thread.is_alive():
             return
         self._stop_event.clear()
-        self._thread = threading.Thread(target=self._run, name="UziController-Idle", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="UziGamepad-Idle", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:

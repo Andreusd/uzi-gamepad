@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native Linux system tray indicator (StatusNotifierItem + DBusMenu) for UziController."""
+"""Native Linux system tray indicator (StatusNotifierItem + DBusMenu) for UziGamepad."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
-# Allow running directly (`python3 uzicontroller/tray.py`) or as module (`python3 -m uzicontroller.tray`)
+# Allow running directly (`python3 uzigamepad/tray.py`) or as module (`python3 -m uzigamepad.tray`)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -23,8 +23,8 @@ import dbus.mainloop.glib
 import dbus.service
 from gi.repository import GLib
 
-from uzicontroller.config import CONFIG_PATH, AppConfig, load_config, save_config
-from uzicontroller.devices import (
+from uzigamepad.config import CONFIG_PATH, AppConfig, load_config, save_config
+from uzigamepad.devices import (
     ControllerInfo,
     disconnect_bluetooth,
     discover_controllers,
@@ -32,10 +32,10 @@ from uzicontroller.devices import (
     make_player_one,
     swap_p1_p2,
 )
-from uzicontroller.idle import IdleMonitor
-from uzicontroller.notifications import send_notification
+from uzigamepad.idle import IdleMonitor
+from uzigamepad.notifications import send_notification
 
-logger = logging.getLogger("uzicontroller.tray")
+logger = logging.getLogger("uzigamepad.tray")
 ICONS_DIR = str(PROJECT_ROOT / "icons")
 
 
@@ -64,12 +64,12 @@ def _connection_and_charge_text(ctrl: ControllerInfo) -> str:
 class StatusNotifierItem(dbus.service.Object):
     """Implements org.kde.StatusNotifierItem with Passive auto-hide when 0 controllers connected."""
 
-    def __init__(self, bus: dbus.Bus, object_path: str, menu_path: str, app: "UziControllerTrayApp"):
+    def __init__(self, bus: dbus.Bus, object_path: str, menu_path: str, app: "UziGamepadTrayApp"):
         super().__init__(bus, object_path)
         self.menu_path = menu_path
         self.app = app
-        self.icon_name = "uzicontroller-ok"
-        self.title = "UziController"
+        self.icon_name = "uzigamepad-ok"
+        self.title = "UziGamepad"
         self.status = "Passive"  # Hidden until 1+ controllers connect
 
     @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
@@ -80,7 +80,7 @@ class StatusNotifierItem(dbus.service.Object):
     def GetAll(self, interface: str):
         return {
             "Category": "Hardware",
-            "Id": "uzicontroller",
+            "Id": "uzigamepad",
             "Title": self.title,
             "Status": self.status,
             "IconName": self.icon_name,
@@ -131,6 +131,7 @@ class DBusMenu(dbus.service.Object):
     # Fixed, non-overlapping item IDs so GNOME AppIndicator never recycles a
     # separator widget for a clickable item when dynamic rows appear/disappear.
     ID_HEADER = 10
+    ID_EMPTY = 15
     ID_SEP_TOP = 20
     # Per-controller block: 100 + slot_idx * 10 (+0 title, +1 subline, +2 off, +3 make P1)
     ID_CTRL_BASE = 100
@@ -143,152 +144,160 @@ class DBusMenu(dbus.service.Object):
     ID_UTIL_CFG = 261
     ID_UTIL_RESTART = 262
 
-    def __init__(self, bus: dbus.Bus, object_path: str, app: "UziControllerTrayApp"):
+    def __init__(self, bus: dbus.Bus, object_path: str, app: "UziGamepadTrayApp"):
         super().__init__(bus, object_path)
         self.app = app
         self.revision = 1
-        self.callbacks: dict[int, Callable[[], None]] = {}
+        self._static_callbacks: dict[int, Callable[[], None]] = {
+            self.ID_ACT_SWAP: self.app.swap_slots_async,
+            self.ID_ACT_OFF_ALL: self.app.turn_off_all_async,
+            self.ID_ACT_IDLE_TOGGLE: self.app.toggle_idle_auto_off,
+            self.ID_UTIL_LOGS: open_terminal_logs,
+            self.ID_UTIL_CFG: open_config_file,
+            self.ID_UTIL_RESTART: self.app.restart_service,
+        }
+        self.callbacks: dict[int, Callable[[], None]] = dict(self._static_callbacks)
 
-    def _item(
+    def _make_item_props(self, label: str, enabled: bool = True) -> dbus.Dictionary:
+        return dbus.Dictionary(
+            {
+                "type": dbus.String("standard", variant_level=1),
+                "label": dbus.String(label, variant_level=1),
+                "enabled": dbus.Boolean(enabled, variant_level=1),
+                "visible": dbus.Boolean(True, variant_level=1),
+            },
+            signature="sv",
+        )
+
+    def _make_separator_props(self) -> dbus.Dictionary:
+        return dbus.Dictionary(
+            {
+                "type": dbus.String("separator", variant_level=1),
+                "label": dbus.String("", variant_level=1),
+                "visible": dbus.Boolean(True, variant_level=1),
+            },
+            signature="sv",
+        )
+
+    def _build_menu_items(
         self,
-        item_id: int,
-        label: str,
-        enabled: bool = True,
-        cb: Optional[Callable[[], None]] = None,
-    ):
-        if cb is not None:
-            self.callbacks[item_id] = cb
-        return (
-            dbus.Int32(item_id),
-            dbus.Dictionary(
-                {
-                    "type": dbus.String("standard", variant_level=1),
-                    "label": dbus.String(label, variant_level=1),
-                    "enabled": dbus.Boolean(enabled, variant_level=1),
-                    "visible": dbus.Boolean(True, variant_level=1),
-                },
-                signature="sv",
-            ),
-            dbus.Array([], signature="v"),
-        )
-
-    def _separator(self, item_id: int):
-        return (
-            dbus.Int32(item_id),
-            dbus.Dictionary(
-                {
-                    "type": dbus.String("separator", variant_level=1),
-                    "visible": dbus.Boolean(True, variant_level=1),
-                },
-                signature="sv",
-            ),
-            dbus.Array([], signature="v"),
-        )
-
-    @dbus.service.method("com.canonical.dbusmenu", in_signature="iias", out_signature="u(ia{sv}av)")
-    def GetLayout(self, parent_id: int, recursion_depth: int, property_names: list):
-        items = []
-        self.callbacks.clear()
+    ) -> tuple[list[tuple[int, dbus.Dictionary]], dict[int, Callable[[], None]]]:
+        items: list[tuple[int, dbus.Dictionary]] = []
+        callbacks: dict[int, Callable[[], None]] = dict(self._static_callbacks)
 
         ctrls = self.app.controllers
         count = len(ctrls)
         now = time.time()
 
         # 1. Header
-        header = f"🎮 UziController — {count} Connected" if count else "🎮 UziController — None Connected"
-        items.append(self._item(self.ID_HEADER, header, enabled=False))
-        items.append(self._separator(self.ID_SEP_TOP))
+        items.append((self.ID_HEADER, self._make_item_props("🎮 UziGamepad - Gamepad Manager", enabled=False)))
+        items.append((self.ID_SEP_TOP, self._make_separator_props()))
 
         # 2. Per-controller entries
+        if count == 0:
+            items.append((self.ID_EMPTY, self._make_item_props("    ⚪ No Controllers Connected", enabled=False)))
         for idx, ctrl in enumerate(ctrls[:8]):
             base = self.ID_CTRL_BASE + idx * 10
             bat = _battery_badge(ctrl)
             title_line = f"{ctrl.icon} P{ctrl.slot} · {ctrl.name} — {bat}"
-            items.append(self._item(base, title_line, enabled=False))
+            items.append((base, self._make_item_props(title_line, enabled=False)))
 
             dur = format_duration(ctrl.session_seconds(now))
             sub_line = f"    {_connection_and_charge_text(ctrl)} · Connected {dur}"
-            items.append(self._item(base + 1, sub_line, enabled=False))
+            items.append((base + 1, self._make_item_props(sub_line, enabled=False)))
 
             if ctrl.is_bluetooth and ctrl.mac:
                 mac = ctrl.mac
                 name = ctrl.name
-                items.append(
-                    self._item(
-                        base + 2,
-                        f"    ⏻ Turn Off {name}",
-                        enabled=True,
-                        cb=lambda m=mac, n=name: self.app.turn_off_one_async(m, n),
-                    )
-                )
+                callbacks[base + 2] = lambda m=mac, n=name: self.app.turn_off_one_async(m, n)
+                items.append((base + 2, self._make_item_props(f"    ⏻ Turn Off {name}", enabled=True)))
 
             if count >= 3 and ctrl.slot > 1:
                 ident = ctrl.identifier
-                items.append(
-                    self._item(
-                        base + 3,
-                        f"    ⬆️ Move {ctrl.name} to P1",
-                        enabled=True,
-                        cb=lambda key=ident: self.app.make_p1_async(key),
-                    )
-                )
+                callbacks[base + 3] = lambda key=ident: self.app.make_p1_async(key)
+                items.append((base + 3, self._make_item_props(f"    ⬆️ Move {ctrl.name} to P1", enabled=True)))
 
         if count > 0:
-            items.append(self._separator(self.ID_SEP_ACTIONS))
+            items.append((self.ID_SEP_ACTIONS, self._make_separator_props()))
 
         # 3. Group / global controller actions
         if count == 2:
-            items.append(
-                self._item(
-                    self.ID_ACT_SWAP,
-                    "🔀 Swap P1 ↔ P2",
-                    enabled=True,
-                    cb=self.app.swap_slots_async,
-                )
-            )
+            items.append((self.ID_ACT_SWAP, self._make_item_props("🔀 Swap P1 ↔ P2", enabled=True)))
 
         bt_count = sum(1 for c in ctrls if c.is_bluetooth and c.mac)
         if bt_count >= 2:
-            items.append(
-                self._item(
-                    self.ID_ACT_OFF_ALL,
-                    "⏻ Turn Off All Controllers",
-                    enabled=True,
-                    cb=self.app.turn_off_all_async,
-                )
-            )
+            items.append((self.ID_ACT_OFF_ALL, self._make_item_props("⏻ Turn Off All Controllers", enabled=True)))
 
         idle_mark = "☑" if self.app.cfg.idle_auto_off_enabled else "☐"
-        items.append(
-            self._item(
-                self.ID_ACT_IDLE_TOGGLE,
-                f"{idle_mark} Auto-Off Idle ({self.app.cfg.idle_timeout_minutes} min)",
-                enabled=True,
-                cb=self.app.toggle_idle_auto_off,
-            )
-        )
+        items.append((
+            self.ID_ACT_IDLE_TOGGLE,
+            self._make_item_props(f"{idle_mark} Auto-Off Idle ({self.app.cfg.idle_timeout_minutes} min)", enabled=True),
+        ))
 
-        items.append(self._separator(self.ID_SEP_UTIL))
+        items.append((self.ID_SEP_UTIL, self._make_separator_props()))
 
         # 4. Utility actions
-        items.append(self._item(self.ID_UTIL_LOGS, "📋 View Live Logs (Terminal)", enabled=True, cb=open_terminal_logs))
-        items.append(self._item(self.ID_UTIL_CFG, "⚙️ Edit Configuration", enabled=True, cb=open_config_file))
-        items.append(self._item(self.ID_UTIL_RESTART, "🔄 Restart Tray Service", enabled=True, cb=self.app.restart_service))
+        items.append((self.ID_UTIL_LOGS, self._make_item_props("📋 View Live Logs (Terminal)", enabled=True)))
+        items.append((self.ID_UTIL_CFG, self._make_item_props("⚙️ Edit Configuration", enabled=True)))
+        items.append((self.ID_UTIL_RESTART, self._make_item_props("🔄 Restart Service", enabled=True)))
 
-        root = (
-            dbus.Int32(0),
-            dbus.Dictionary({}, signature="sv"),
-            dbus.Array(items, signature="(ia{sv}av)"),
+        return items, callbacks
+
+    @dbus.service.method("com.canonical.dbusmenu", in_signature="iias", out_signature="u(ia{sv}av)")
+    def GetLayout(self, parent_id: int, recursion_depth: int, property_names: list):
+        empty_children = dbus.Array([], signature="v")
+        menu_items, new_callbacks = self._build_menu_items()
+        self.callbacks = new_callbacks
+
+        if int(parent_id) != 0:
+            items_by_id = dict(menu_items)
+            props = items_by_id.get(int(parent_id), dbus.Dictionary({}, signature="sv"))
+            return (dbus.UInt32(self.revision), (dbus.Int32(parent_id), props, empty_children))
+
+        children = [
+            (dbus.Int32(item_id), props, empty_children)
+            for item_id, props in menu_items
+        ]
+        root_props = dbus.Dictionary(
+            {"children-display": dbus.String("submenu", variant_level=1)},
+            signature="sv",
         )
+        root = (dbus.Int32(0), root_props, dbus.Array(children, signature="(ia{sv}av)"))
         return (dbus.UInt32(self.revision), root)
 
     @dbus.service.method("com.canonical.dbusmenu", in_signature="aias", out_signature="a(ia{sv})")
     def GetGroupProperties(self, ids: list, property_names: list):
-        return []
+        menu_items, _ = self._build_menu_items()
+        items_by_id = dict(menu_items)
+        wanted_props = set(str(p) for p in property_names) if property_names else None
+        result = []
+        for raw_id in ids:
+            item_id = int(raw_id)
+            props = items_by_id.get(item_id)
+            if props is None:
+                continue
+            if wanted_props is not None:
+                filtered = dbus.Dictionary(
+                    {k: v for k, v in props.items() if str(k) in wanted_props},
+                    signature="sv",
+                )
+            else:
+                filtered = props
+            result.append((dbus.Int32(item_id), filtered))
+        return dbus.Array(result, signature="(ia{sv})")
 
     @dbus.service.method("com.canonical.dbusmenu", in_signature="is", out_signature="v")
     def GetProperty(self, id: int, name: str):
-        return ""
+        menu_items, _ = self._build_menu_items()
+        items_by_id = dict(menu_items)
+        props = items_by_id.get(int(id))
+        if props and str(name) in props:
+            return props[str(name)]
+        return dbus.String("")
+
+    @dbus.service.method("com.canonical.dbusmenu", in_signature="i", out_signature="b")
+    def AboutToShow(self, id: int):
+        return dbus.Boolean(False)
 
     @dbus.service.method("com.canonical.dbusmenu", in_signature="isvu", out_signature="")
     def Event(self, id: int, event_id: str, data: str, timestamp: int):
@@ -306,7 +315,7 @@ class DBusMenu(dbus.service.Object):
         self.LayoutUpdated(self.revision, 0)
 
 
-class UziControllerTrayApp:
+class UziGamepadTrayApp:
     """Main daemon driving SNI tray, notifications, idle auto-off, and HID reordering."""
 
     def __init__(self):
@@ -346,7 +355,7 @@ class UziControllerTrayApp:
             try:
                 watcher = self.bus.get_object(watcher_name, "/StatusNotifierWatcher")
                 watcher.RegisterStatusNotifierItem("/StatusNotifierItem", dbus_interface=watcher_name)
-                logger.info("Registered UziController tray with %s", watcher_name)
+                logger.info("Registered UziGamepad tray with %s", watcher_name)
                 return
             except Exception:
                 pass
@@ -354,7 +363,7 @@ class UziControllerTrayApp:
 
     def _pick_icon_title_status(self, ctrls: list[ControllerInfo]) -> tuple[str, str, str]:
         if not ctrls:
-            return "uzicontroller-ok", "UziController", "Passive"
+            return "uzigamepad-ok", "UziGamepad", "Passive"
 
         # Highest priority visual: critical battery -> low battery -> charging -> ok
         non_charging_pcts = [
@@ -365,13 +374,13 @@ class UziControllerTrayApp:
         lowest = min(non_charging_pcts) if non_charging_pcts else None
 
         if lowest is not None and lowest <= self.cfg.critical_battery_warning:
-            icon = "uzicontroller-critical"
+            icon = "uzigamepad-critical"
         elif lowest is not None and lowest <= self.cfg.low_battery_warning:
-            icon = "uzicontroller-low"
+            icon = "uzigamepad-low"
         elif any(c.is_charging for c in ctrls):
-            icon = "uzicontroller-charging"
+            icon = "uzigamepad-charging"
         else:
-            icon = "uzicontroller-ok"
+            icon = "uzigamepad-ok"
 
         summary_parts = []
         for c in ctrls:
@@ -526,12 +535,12 @@ class UziControllerTrayApp:
                 fn()
             except Exception as exc:
                 logger.exception("Tray action '%s' failed", name)
-                send_notification(self.cfg, "UziController Error", str(exc), urgency="critical")
+                send_notification(self.cfg, "UziGamepad Error", str(exc), urgency="critical")
             finally:
                 self._worker_lock.release()
                 GLib.idle_add(self.refresh_state, True)
 
-        threading.Thread(target=_wrapped, name=f"UziController-{name}", daemon=True).start()
+        threading.Thread(target=_wrapped, name=f"UziGamepad-{name}", daemon=True).start()
 
     def _do_disconnect(self, ctrl: ControllerInfo, reason: str) -> None:
         res = disconnect_bluetooth(ctrl.mac)
@@ -586,7 +595,7 @@ class UziControllerTrayApp:
             if errors:
                 send_notification(
                     self.cfg,
-                    "UziController Disconnect Error",
+                    "UziGamepad Disconnect Error",
                     "\n".join(errors),
                     urgency="critical",
                 )
@@ -633,7 +642,7 @@ class UziControllerTrayApp:
         self.refresh_state(force_menu=True)
 
     def restart_service(self) -> None:
-        subprocess.Popen(["systemctl", "--user", "restart", "uzicontroller.service"])
+        subprocess.Popen(["systemctl", "--user", "restart", "uzigamepad.service"])
 
     def run(self) -> None:
         loop = GLib.MainLoop()
@@ -644,7 +653,7 @@ class UziControllerTrayApp:
 
 
 def open_terminal_logs() -> None:
-    cmd = ["journalctl", "--user", "-u", "uzicontroller.service", "-f"]
+    cmd = ["journalctl", "--user", "-u", "uzigamepad.service", "-f"]
     for term in ("ptyxis", "gnome-terminal", "xterm"):
         if shutil.which(term):
             if term in ("ptyxis", "gnome-terminal"):
@@ -666,13 +675,13 @@ def run_tray() -> None:
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
-    if not (Path(ICONS_DIR) / "uzicontroller-ok.png").exists():
+    if not (Path(ICONS_DIR) / "uzigamepad-ok.png").exists():
         try:
             subprocess.run(["/usr/bin/python3", str(PROJECT_ROOT / "icons" / "generate_icons.py")], check=True)
         except Exception as exc:
             logger.warning("Could not auto-generate icons: %s", exc)
 
-    app = UziControllerTrayApp()
+    app = UziGamepadTrayApp()
     app.run()
 
 

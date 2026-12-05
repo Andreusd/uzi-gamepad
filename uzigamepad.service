@@ -1,11 +1,11 @@
 [Unit]
-Description=UziController System Tray Indicator
+Description=UziGamepad System Tray Indicator
 After=graphical-session.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/Documents/Projects/UziController
-ExecStart=/usr/bin/python3 %h/Documents/Projects/UziController/uzicontroller/tray.py
+WorkingDirectory=%h/Documents/Projects/UziGamepad
+ExecStart=/usr/bin/python3 %h/Documents/Projects/UziGamepad/uzigamepad/tray.py
 Restart=always
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1

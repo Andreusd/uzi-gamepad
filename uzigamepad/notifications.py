@@ -1,4 +1,4 @@
-"""Desktop notifications for UziController."""
+"""Desktop notifications for UziGamepad."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import subprocess
 
 from .config import AppConfig
 
-logger = logging.getLogger("uzicontroller.notifications")
+logger = logging.getLogger("uzigamepad.notifications")
 
 
 def send_notification(
@@ -28,7 +28,7 @@ def send_notification(
             [
                 "notify-send",
                 "-a",
-                "UziController",
+                "UziGamepad",
                 "-u",
                 urgency,
                 "-i",

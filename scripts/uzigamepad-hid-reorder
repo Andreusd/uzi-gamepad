@@ -1,9 +1,9 @@
 #!/bin/bash
-# Locked-down root helper for UziController HID slot reordering (P1 / P2 swap).
-# Installed to /usr/local/sbin/uzicontroller-hid-reorder (owned by root:root, mode 0755).
+# Locked-down root helper for UziGamepad HID slot reordering (P1 / P2 swap).
+# Installed to /usr/local/sbin/uzigamepad-hid-reorder (owned by root:root, mode 0755).
 #
-# Usage: uzicontroller-hid-reorder <driver:hid_id> <driver:hid_id> [...]
-# Example: uzicontroller-hid-reorder playstation:0005:054C:0CE6.0013 playstation:0005:054C:09CC.0012
+# Usage: uzigamepad-hid-reorder <driver:hid_id> <driver:hid_id> [...]
+# Example: uzigamepad-hid-reorder playstation:0005:054C:0CE6.0013 playstation:0005:054C:09CC.0012
 set -euo pipefail
 
 ARG_RE='^(playstation|sony|hid-generic|microsoft|nintendo|xpad):([0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})$'

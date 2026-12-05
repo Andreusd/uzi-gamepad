@@ -1,4 +1,4 @@
-"""Configuration management for UziController."""
+"""Configuration management for UziGamepad."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-CONFIG_DIR = Path(os.path.expanduser("~/.config/uzicontroller"))
+CONFIG_DIR = Path(os.path.expanduser("~/.config/uzigamepad"))
 CONFIG_PATH = CONFIG_DIR / "config.json"
 
 DEFAULT_CONTROLLERS: dict[str, dict[str, str]] = {}
@@ -28,7 +28,7 @@ class AppConfig:
     idle_auto_off_enabled: bool = True
     idle_timeout_minutes: int = 15
     poll_interval_sec: int = 2
-    reorder_helper: str = "/usr/local/sbin/uzicontroller-hid-reorder"
+    reorder_helper: str = "/usr/local/sbin/uzigamepad-hid-reorder"
     controllers: dict[str, dict[str, str]] = field(
         default_factory=lambda: {k: dict(v) for k, v in DEFAULT_CONTROLLERS.items()}
     )
