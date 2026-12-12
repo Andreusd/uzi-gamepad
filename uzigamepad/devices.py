@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import struct
 import subprocess
 import time
 from dataclasses import asdict, dataclass
@@ -26,6 +27,8 @@ _EXCLUDED_NAME_TOKENS = (
     "gyro",
     "consumer control",
     "system control",
+    "system multi axis",
+    "multi axis",
     "keyboard",
     "mouse",
 )
@@ -125,10 +128,34 @@ def _parse_proc_input_blocks(text: str) -> list[dict[str, str]]:
         if len(line) >= 3 and line[1] == ":":
             key = line[0]
             val = line[3:].strip()
-            current[key] = val
+            if key == "B" and "=" in val:
+                subkey, subval = val.split("=", 1)
+                current[f"B_{subkey.strip().upper()}"] = subval.strip()
+            else:
+                current[key] = val
     if current:
         blocks.append(current)
     return blocks
+
+
+def _has_gamepad_key_bits(key_bitmap: str) -> bool:
+    """Return True if a /proc/bus/input/devices KEY bitmap includes joystick/gamepad buttons."""
+    bits_per_long = struct.calcsize("L") * 8
+    mask = 0
+    try:
+        for word in key_bitmap.split():
+            mask = (mask << bits_per_long) | int(word, 16)
+    except ValueError:
+        return False
+
+    # BTN_JOYSTICK..BTN_THUMBR (0x120..0x13f), BTN_DPAD_* (0x220..0x223), BTN_TRIGGER_HAPPY* (0x2c0..0x2e7)
+    if (mask >> 0x120) & 0xFFFFFFFF:
+        return True
+    if (mask >> 0x220) & 0xF:
+        return True
+    if (mask >> 0x2C0) & ((1 << 40) - 1):
+        return True
+    return False
 
 
 def _is_primary_gamepad(block: dict[str, str]) -> bool:
@@ -141,6 +168,15 @@ def _is_primary_gamepad(block: dict[str, str]) -> bool:
     name_lower = (name_match.group(1) if name_match else "").lower()
     if any(token in name_lower for token in _EXCLUDED_NAME_TOKENS):
         return False
+
+    # When capability bitmaps are present (all real /proc/bus/input/devices entries),
+    # require genuine joystick/gamepad button capabilities so non-gamepad HID interfaces
+    # (e.g. 2.4G keyboard dongles exposing "System Multi Axis" with only BTN_0) are ignored.
+    if "B_KEY" in block or "B_EV" in block:
+        key_bitmap = block.get("B_KEY", "")
+        if not key_bitmap or not _has_gamepad_key_bits(key_bitmap):
+            return False
+
     return True
 
 

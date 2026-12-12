@@ -172,6 +172,55 @@ class TestUziGamepad(unittest.TestCase):
         self.assertEqual(format_duration(840), "14m")
         self.assertEqual(format_duration(3900), "1h 05m")
 
+    def test_discover_ignores_24g_keyboard_dongle_and_non_gamepad_js_devices(self):
+        proc_sample = """\
+I: Bus=0003 Vendor=0c45 Product=fdfd Version=0100
+N: Name="2.4G Dongle System Multi Axis"
+P: Phys=usb-0000:00:14.0-2.2/input2
+S: Sysfs=/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.2/1-2.2:1.2/0003:0C45:FDFD.004C/input/input184
+U: Uniq=
+H: Handlers=event22 js0 
+B: PROP=0
+B: EV=1f
+B: KEY=1 0 0 0 0
+B: REL=80
+B: ABS=3
+B: MSC=10
+
+I: Bus=0003 Vendor=1234 Product=5678 Version=0100
+N: Name="Generic Wireless Dial"
+P: Phys=usb-0000:00:14.0-2.1/input0
+S: Sysfs=/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.1/0003:1234:5678.0001/input/input185
+U: Uniq=
+H: Handlers=event23 js1 
+B: PROP=0
+B: EV=1f
+B: KEY=1 0 0 0 0
+B: ABS=3
+
+I: Bus=0005 Vendor=054c Product=0ce6 Version=8100
+N: Name="DualSense Wireless Controller"
+P: Phys=00:11:22:33:44:55
+S: Sysfs=/devices/virtual/misc/uhid/0005:054C:0CE6.0013/input/input186
+U: Uniq=aa:bb:cc:dd:ee:01
+H: Handlers=event24 js2 
+B: PROP=0
+B: EV=20000b
+B: KEY=7fdb000000000000 0 0 0 0
+B: ABS=3003f
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            proc_file = Path(tmp) / "devices"
+            proc_file.write_text(proc_sample, encoding="utf-8")
+
+            cfg = AppConfig(controllers=dict(TEST_PROFILES))
+            ctrls = discover_controllers(cfg, proc_input_path=proc_file)
+
+            self.assertEqual(len(ctrls), 1)
+            self.assertEqual(ctrls[0].slot, 1)
+            self.assertEqual(ctrls[0].js_index, 2)
+            self.assertEqual(ctrls[0].name, "DualSense (Black)")
+
 
 if __name__ == "__main__":
     unittest.main()
