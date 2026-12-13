@@ -27,6 +27,7 @@ class AppConfig:
     critical_battery_warning: int = 10
     idle_auto_off_enabled: bool = True
     idle_timeout_minutes: int = 15
+    ensure_bt_connectable: bool = True
     poll_interval_sec: int = 2
     reorder_helper: str = "/usr/local/sbin/uzigamepad-hid-reorder"
     controllers: dict[str, dict[str, str]] = field(

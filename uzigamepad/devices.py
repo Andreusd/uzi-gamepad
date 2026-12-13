@@ -384,6 +384,41 @@ def find_controller(controllers: list[ControllerInfo], query: str) -> Optional[C
     return None
 
 
+def ensure_bluetooth_connectable(
+    adapter_path: str = "/org/bluez/hci0",
+    props_iface=None,
+) -> bool:
+    """Ensure BlueZ Adapter1.Connectable (Page Scan) is enabled while Powered is True.
+
+    BlueZ 5.8x may start up or drop Connectable=false after discoverable timeouts,
+    preventing paired PlayStation controllers from reconnecting via the PS button.
+    Leaves Discoverable untouched and never powers on a turned-off adapter.
+    Returns True if Connectable was flipped from False -> True.
+    """
+    try:
+        import dbus  # type: ignore
+
+        if props_iface is None:
+            bus = dbus.SystemBus()
+            obj = bus.get_object("org.bluez", adapter_path)
+            props_iface = dbus.Interface(obj, "org.freedesktop.DBus.Properties")
+
+        powered = bool(props_iface.Get("org.bluez.Adapter1", "Powered"))
+        if not powered:
+            return False
+
+        connectable = bool(props_iface.Get("org.bluez.Adapter1", "Connectable"))
+        if connectable:
+            return False
+
+        props_iface.Set("org.bluez.Adapter1", "Connectable", dbus.Boolean(True))
+        logger.info("Re-enabled BlueZ Adapter1.Connectable (Page Scan) on %s", adapter_path)
+        return True
+    except Exception as exc:
+        logger.debug("ensure_bluetooth_connectable skipped on %s: %s", adapter_path, exc)
+        return False
+
+
 def disconnect_bluetooth(mac: str) -> ActionResult:
     """Disconnect (and power off) a Bluetooth controller via BlueZ D-Bus, with bluetoothctl fallback."""
     if not mac:

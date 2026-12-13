@@ -11,6 +11,7 @@ from uzigamepad.config import AppConfig, load_config, save_config
 from uzigamepad.devices import (
     ControllerInfo,
     discover_controllers,
+    ensure_bluetooth_connectable,
     find_controller,
     format_duration,
 )
@@ -220,6 +221,36 @@ B: ABS=3003f
             self.assertEqual(ctrls[0].slot, 1)
             self.assertEqual(ctrls[0].js_index, 2)
             self.assertEqual(ctrls[0].name, "DualSense (Black)")
+
+    def test_ensure_bluetooth_connectable(self):
+        class FakeProps:
+            def __init__(self, powered: bool, connectable: bool):
+                self.state = {"Powered": powered, "Connectable": connectable}
+                self.set_calls = []
+
+            def Get(self, iface, prop):
+                return self.state[prop]
+
+            def Set(self, iface, prop, val):
+                self.set_calls.append((iface, prop, bool(val)))
+                self.state[prop] = bool(val)
+
+        # Powered=True, Connectable=False -> flips to True
+        p1 = FakeProps(powered=True, connectable=False)
+        self.assertTrue(ensure_bluetooth_connectable(props_iface=p1))
+        self.assertTrue(p1.state["Connectable"])
+        self.assertEqual(len(p1.set_calls), 1)
+
+        # Powered=True, Connectable=True -> no-op
+        p2 = FakeProps(powered=True, connectable=True)
+        self.assertFalse(ensure_bluetooth_connectable(props_iface=p2))
+        self.assertEqual(len(p2.set_calls), 0)
+
+        # Powered=False, Connectable=False -> does NOT modify off adapter
+        p3 = FakeProps(powered=False, connectable=False)
+        self.assertFalse(ensure_bluetooth_connectable(props_iface=p3))
+        self.assertFalse(p3.state["Connectable"])
+        self.assertEqual(len(p3.set_calls), 0)
 
 
 if __name__ == "__main__":

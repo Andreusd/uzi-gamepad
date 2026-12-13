@@ -28,6 +28,7 @@ from uzigamepad.devices import (
     ControllerInfo,
     disconnect_bluetooth,
     discover_controllers,
+    ensure_bluetooth_connectable,
     format_duration,
     make_player_one,
     swap_p1_p2,
@@ -329,12 +330,14 @@ class UziGamepadTrayApp:
         self._initialized: bool = False
         self._worker_lock = threading.Lock()
         self._last_signature: Optional[tuple] = None
+        self._last_bt_check: float = 0.0
 
         self.idle_monitor = IdleMonitor()
         self.idle_monitor.start()
 
         dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
         self.bus = dbus.SessionBus()
+        self._setup_bluez_connectable_watcher()
 
         self.menu = DBusMenu(self.bus, "/MenuBar", self)
         self.sni = StatusNotifierItem(self.bus, "/StatusNotifierItem", "/MenuBar", self)
@@ -349,6 +352,32 @@ class UziGamepadTrayApp:
         self.refresh_state(force_menu=True)
         self._initialized = True
         GLib.timeout_add_seconds(max(1, int(self.cfg.poll_interval_sec)), self.periodic_check)
+
+    def _setup_bluez_connectable_watcher(self) -> None:
+        """React immediately if BlueZ Adapter1.Connectable drops to False while Powered."""
+        try:
+            sys_bus = dbus.SystemBus()
+            sys_bus.add_signal_receiver(
+                self._on_bluez_adapter_changed,
+                signal_name="PropertiesChanged",
+                dbus_interface="org.freedesktop.DBus.Properties",
+                bus_name="org.bluez",
+                path="/org/bluez/hci0",
+            )
+        except Exception as exc:
+            logger.debug("Could not attach BlueZ Adapter1 signal watcher: %s", exc)
+
+    def _on_bluez_adapter_changed(self, interface: str, changed: dict, invalidated: list) -> None:
+        if interface != "org.bluez.Adapter1" or not self.cfg.ensure_bt_connectable:
+            return
+        if "Connectable" in changed or "Powered" in changed:
+            # Delay briefly so BlueZ finishes any discoverable-off transition before re-enabling
+            GLib.timeout_add(300, self._ensure_bt_connectable_once)
+
+    def _ensure_bt_connectable_once(self) -> bool:
+        if self.cfg.ensure_bt_connectable:
+            ensure_bluetooth_connectable()
+        return False
 
     def register_tray(self) -> None:
         for watcher_name in ("org.kde.StatusNotifierWatcher", "org.ayatana.StatusNotifierWatcher"):
@@ -484,6 +513,9 @@ class UziGamepadTrayApp:
     def refresh_state(self, force_menu: bool = False) -> None:
         self.cfg = load_config()
         now = time.time()
+        if self.cfg.ensure_bt_connectable and (now - self._last_bt_check >= 30.0):
+            self._last_bt_check = now
+            ensure_bluetooth_connectable()
         ctrls = discover_controllers(self.cfg, session_starts=self._session_starts)
 
         # Keep existing controllers snapshot during the brief unbind/rebind gap
