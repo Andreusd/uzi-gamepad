@@ -331,13 +331,17 @@ class UziGamepadTrayApp:
         self._worker_lock = threading.Lock()
         self._last_signature: Optional[tuple] = None
         self._last_bt_check: float = 0.0
+        self._cfg_mtime: Optional[float] = self._read_cfg_mtime()
+        self._poll_source_id: Optional[int] = None
+        self._current_poll_interval: int = 0
+        self._bt_wake_pending: bool = False
 
         self.idle_monitor = IdleMonitor()
         self.idle_monitor.start()
 
         dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
         self.bus = dbus.SessionBus()
-        self._setup_bluez_connectable_watcher()
+        self._setup_bluez_watchers()
 
         self.menu = DBusMenu(self.bus, "/MenuBar", self)
         self.sni = StatusNotifierItem(self.bus, "/StatusNotifierItem", "/MenuBar", self)
@@ -351,10 +355,39 @@ class UziGamepadTrayApp:
         self.register_tray()
         self.refresh_state(force_menu=True)
         self._initialized = True
-        GLib.timeout_add_seconds(max(1, int(self.cfg.poll_interval_sec)), self.periodic_check)
+        self._update_poll_schedule()
 
-    def _setup_bluez_connectable_watcher(self) -> None:
-        """React immediately if BlueZ Adapter1.Connectable drops to False while Powered."""
+    def _read_cfg_mtime(self) -> Optional[float]:
+        try:
+            return CONFIG_PATH.stat().st_mtime
+        except OSError:
+            return None
+
+    def _reload_config_if_changed(self) -> None:
+        mtime = self._read_cfg_mtime()
+        if mtime != self._cfg_mtime:
+            self._cfg_mtime = mtime
+            self.cfg = load_config()
+
+    def _desired_poll_interval(self) -> int:
+        active_sec = max(1, int(self.cfg.poll_interval_sec))
+        idle_sec = max(active_sec, int(self.cfg.idle_poll_interval_sec))
+        if self.controllers or time.time() < self._reordering_until:
+            return active_sec
+        return idle_sec
+
+    def _update_poll_schedule(self) -> None:
+        desired = self._desired_poll_interval()
+        if desired == self._current_poll_interval and self._poll_source_id is not None:
+            return
+        if self._poll_source_id is not None:
+            GLib.source_remove(self._poll_source_id)
+        self._current_poll_interval = desired
+        self._poll_source_id = GLib.timeout_add_seconds(desired, self.periodic_check)
+        logger.debug("UziGamepad poll interval set to %ds", desired)
+
+    def _setup_bluez_watchers(self) -> None:
+        """Watch BlueZ Adapter1.Connectable drops and Device1.Connected transitions."""
         try:
             sys_bus = dbus.SystemBus()
             sys_bus.add_signal_receiver(
@@ -364,8 +397,30 @@ class UziGamepadTrayApp:
                 bus_name="org.bluez",
                 path="/org/bluez/hci0",
             )
+            sys_bus.add_signal_receiver(
+                self._on_bluez_device_changed,
+                signal_name="PropertiesChanged",
+                dbus_interface="org.freedesktop.DBus.Properties",
+                bus_name="org.bluez",
+            )
         except Exception as exc:
-            logger.debug("Could not attach BlueZ Adapter1 signal watcher: %s", exc)
+            logger.debug("Could not attach BlueZ signal watchers: %s", exc)
+
+    def _on_bluez_device_changed(self, interface: str, changed: dict, invalidated: list) -> None:
+        if interface != "org.bluez.Device1" or "Connected" not in changed:
+            return
+        if not self._bt_wake_pending:
+            self._bt_wake_pending = True
+            # Brief delay so kernel hid-playstation creates /dev/input/js* before discovery
+            GLib.timeout_add(600, self._handle_bt_wake)
+
+    def _handle_bt_wake(self) -> bool:
+        self._bt_wake_pending = False
+        try:
+            self.refresh_state()
+        except Exception as exc:
+            logger.warning("BlueZ wake refresh error: %s", exc)
+        return False
 
     def _on_bluez_adapter_changed(self, interface: str, changed: dict, invalidated: list) -> None:
         if interface != "org.bluez.Adapter1" or not self.cfg.ensure_bt_connectable:
@@ -511,9 +566,9 @@ class UziGamepadTrayApp:
                 )
 
     def refresh_state(self, force_menu: bool = False) -> None:
-        self.cfg = load_config()
+        self._reload_config_if_changed()
         now = time.time()
-        if self.cfg.ensure_bt_connectable and (now - self._last_bt_check >= 30.0):
+        if self.cfg.ensure_bt_connectable and (now - self._last_bt_check >= 120.0):
             self._last_bt_check = now
             ensure_bluetooth_connectable()
         ctrls = discover_controllers(self.cfg, session_starts=self._session_starts)
@@ -550,6 +605,9 @@ class UziGamepadTrayApp:
         if force_menu or sig != self._last_signature:
             self._last_signature = sig
             self.menu.notify_update()
+
+        if self._initialized:
+            self._update_poll_schedule()
 
     def periodic_check(self) -> bool:
         try:
