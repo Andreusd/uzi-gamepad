@@ -1,5 +1,6 @@
+/target/
+*.log
 __pycache__/
 *.py[cod]
-.pytest_cache/
 .venv/
-*.egg-info/
+.pytest_cache/

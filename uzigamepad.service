@@ -5,10 +5,11 @@ After=graphical-session.target
 [Service]
 Type=simple
 WorkingDirectory=%h/Documents/Projects/UziGamepad
-ExecStart=/usr/bin/python3 %h/Documents/Projects/UziGamepad/uzigamepad/tray.py
+ExecStart=%h/.local/bin/uzigamepad tray
 Restart=always
 RestartSec=5
-Environment=PYTHONUNBUFFERED=1
+Environment=UZIGAMEPAD_PROJECT_ROOT=%h/Documents/Projects/UziGamepad
+Environment=RUST_LOG=info
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 
 [Install]
