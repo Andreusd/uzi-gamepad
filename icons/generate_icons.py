@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate crisp, minimalist 24x24 system tray icons for UziGamepad.
 
-Matches the shared UziDrive / UziLibrary / UziClaw / UziPlex tray aesthetic:
+Matches the shared UziDrive / UziLibrary / UziClaw / UziWatch tray aesthetic:
 clean bright silhouette + minimal dark interior details + single bottom-right status dot.
 """
 

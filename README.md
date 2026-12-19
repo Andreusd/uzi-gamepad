@@ -8,7 +8,7 @@ Modeled after **UziDrive** using the same lightweight pure-Rust `zbus` (`StatusN
 - **Auto-Hiding Unified Tray Icon (`uzigamepad.service`)**:
   - Automatically hides from the GNOME top bar (`Status = Passive`) when no controllers are connected and appears immediately when 1+ connect.
   - Automatically re-registers with `StatusNotifierWatcher` if GNOME Shell restarts or unlocks.
-  - Crisp minimalist 24×24 gamepad icon matching UziDrive, UziLibrary, UziClaw, and UziPlex (bright silhouette + bottom-right status dot: green = healthy, amber ≤25%, red ≤10%, blue = charging).
+  - Crisp minimalist 24×24 gamepad icon matching UziDrive, UziLibrary, UziClaw, and UziWatch (bright silhouette + bottom-right status dot: green = healthy, amber ≤25%, red ≤10%, blue = charging).
 - **Per-Controller Live Info**:
   - Optional custom friendly names & icons mapped by Bluetooth MAC in `~/.config/uzigamepad/config.json`, with automatic fallback discovery for any connected gamepad.
   - Player slot (`P1`, `P2`, ...), battery percentage, connection type (`BT` / `USB`), charging state (`Charging ⚡` / `Full` / `Discharging`), and session duration.
