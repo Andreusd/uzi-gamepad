@@ -35,7 +35,8 @@ const ID_SEP_ACTIONS: i32 = 200;
 const ID_ACT_SWAP: i32 = 210;
 const ID_ACT_OFF_ALL: i32 = 211;
 const ID_ACT_IDLE_TOGGLE: i32 = 212;
-const ID_SEP_WEB: i32 = 230;
+const ID_SEP_WEB: i32 = 229;
+const ID_WEB_TOGGLE: i32 = 230;
 const ID_WEB_OPEN: i32 = 231;
 const ID_WEB_PIN: i32 = 232;
 const ID_WEB_RESET_PIN: i32 = 233;
@@ -53,6 +54,7 @@ enum TrayAction {
     SwapSlots,
     MakeP1 { key: String },
     ToggleIdleAutoOff,
+    ToggleWeb,
     OpenWeb,
     CopyPin,
     ResetPin,
@@ -258,12 +260,19 @@ impl TrayShared {
             Some(TrayAction::ToggleIdleAutoOff),
         );
 
+        add(ID_SEP_WEB, true, String::new(), true, None);
+        add(
+            ID_WEB_TOGGLE,
+            false,
+            "🌐 Web Interface".to_string(),
+            true,
+            Some(TrayAction::ToggleWeb),
+        );
         if self.web_enabled {
-            add(ID_SEP_WEB, true, String::new(), true, None);
             add(
                 ID_WEB_OPEN,
                 false,
-                "🌐 Open UziGamepad Web".to_string(),
+                "↗️ Open UziGamepad Web".to_string(),
                 true,
                 Some(TrayAction::OpenWeb),
             );
@@ -325,6 +334,9 @@ impl TrayShared {
         );
         if let Some(it) = items.iter_mut().find(|m| m.id == ID_ACT_IDLE_TOGGLE) {
             it.toggle_checked = Some(self.cfg.idle_auto_off_enabled);
+        }
+        if let Some(it) = items.iter_mut().find(|m| m.id == ID_WEB_TOGGLE) {
+            it.toggle_checked = Some(self.web_enabled);
         }
         if let Some(it) = items.iter_mut().find(|m| m.id == ID_UTIL_AUTOSTART) {
             it.toggle_checked = Some(self.autostart_enabled);
@@ -730,6 +742,7 @@ struct StateSignature {
     )>,
     idle_auto_off_enabled: bool,
     idle_timeout_minutes: u64,
+    web_enabled: bool,
     pairing_pin: String,
 }
 
@@ -1055,6 +1068,7 @@ async fn refresh_state(
             .collect(),
         idle_auto_off_enabled: cfg.idle_auto_off_enabled,
         idle_timeout_minutes: cfg.idle_timeout_minutes,
+        web_enabled: shared.lock().unwrap().web_enabled,
         pairing_pin: current_pin.clone(),
     };
 
@@ -1200,16 +1214,17 @@ pub async fn run_daemon(enable_tray: bool, enable_web: bool) -> Result<(), Strin
         None
     };
 
-    // Start embedded HTTPS LAN WebApp server
-    let (web_shutdown_tx, web_shutdown_rx) = watch::channel(false);
-    let web_task = if web_active {
+    // Start embedded HTTPS LAN WebApp server (live toggleable from tray)
+    let mut web_handle: Option<(watch::Sender<bool>, tokio::task::JoinHandle<()>)> = if web_active {
+        let (tx, rx) = watch::channel(false);
         let bridge_c = bridge.clone();
         let auth_c = auth.clone();
-        Some(tokio::spawn(async move {
-            if let Err(e) = run_web_server(bridge_c, auth_c, web_shutdown_rx).await {
+        let task = tokio::spawn(async move {
+            if let Err(e) = run_web_server(bridge_c, auth_c, rx).await {
                 warn!("UziGamepad WebApp server exited with error: {e}");
             }
-        }))
+        });
+        Some((tx, task))
     } else {
         None
     };
@@ -1358,15 +1373,48 @@ pub async fn run_daemon(enable_tray: bool, enable_web: bool) -> Result<(), Strin
                 ).await;
             }
             Some(action) = action_rx.recv() => {
-                handle_tray_action(
-                    action,
-                    &shared,
-                    &auth,
-                    &mut state,
-                    sys_conn.as_ref(),
-                    &worker_lock,
-                    &wake_notify,
-                );
+                if matches!(action, TrayAction::ToggleWeb) {
+                    let now_enabled = if let Some((tx, task)) = web_handle.take() {
+                        let _ = tx.send(true);
+                        let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
+                        info!("UziGamepad WebApp server stopped via tray.");
+                        false
+                    } else {
+                        let (tx, rx) = watch::channel(false);
+                        let bridge_c = bridge.clone();
+                        let auth_c = auth.clone();
+                        let task = tokio::spawn(async move {
+                            if let Err(e) = run_web_server(bridge_c, auth_c, rx).await {
+                                warn!("UziGamepad WebApp server exited with error: {e}");
+                            }
+                        });
+                        web_handle = Some((tx, task));
+                        info!("UziGamepad WebApp server started via tray.");
+                        true
+                    };
+                    let mut new_cfg = load_config();
+                    new_cfg.web_enabled = now_enabled;
+                    if let Err(e) = save_config(&new_cfg) {
+                        warn!("Failed saving web_enabled to config: {e}");
+                    }
+                    {
+                        let mut g = shared.lock().unwrap();
+                        g.web_enabled = now_enabled;
+                        g.cfg = new_cfg;
+                    }
+                    state.cfg_mtime = read_cfg_mtime();
+                    wake_notify.notify_one();
+                } else {
+                    handle_tray_action(
+                        action,
+                        &shared,
+                        &auth,
+                        &mut state,
+                        sys_conn.as_ref(),
+                        &worker_lock,
+                        &wake_notify,
+                    );
+                }
             }
             _ = tokio::signal::ctrl_c() => {
                 info!("Received SIGINT, shutting down UziGamepad daemon.");
@@ -1385,8 +1433,8 @@ pub async fn run_daemon(enable_tray: bool, enable_web: bool) -> Result<(), Strin
         }
     }
 
-    let _ = web_shutdown_tx.send(true);
-    if let Some(t) = web_task {
+    if let Some((tx, t)) = web_handle.take() {
+        let _ = tx.send(true);
         let _ = tokio::time::timeout(Duration::from_secs(2), t).await;
     }
     state.idle_monitor.stop();
@@ -1558,6 +1606,7 @@ fn handle_tray_action(
             state.cfg_mtime = read_cfg_mtime();
             wake_notify.notify_one();
         }
+        TrayAction::ToggleWeb => {}
         TrayAction::OpenWeb => {
             let url = shared.lock().unwrap().web_url.clone();
             let _ = Command::new("xdg-open")
