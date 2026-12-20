@@ -54,6 +54,14 @@ fn default_reorder_helper() -> String {
     DEFAULT_REORDER_HELPER.to_string()
 }
 
+fn default_web_bind() -> String {
+    "0.0.0.0".to_string()
+}
+
+fn default_web_port() -> u16 {
+    8006
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default = "default_true")]
@@ -74,6 +82,16 @@ pub struct AppConfig {
     pub idle_poll_interval_sec: u64,
     #[serde(default = "default_reorder_helper")]
     pub reorder_helper: String,
+    #[serde(default = "default_true")]
+    pub web_enabled: bool,
+    #[serde(default = "default_web_bind")]
+    pub web_bind: String,
+    #[serde(default = "default_web_port")]
+    pub web_port: u16,
+    #[serde(default = "default_true")]
+    pub web_tls: bool,
+    #[serde(default = "default_true")]
+    pub web_require_pin: bool,
     #[serde(default)]
     pub controllers: BTreeMap<String, ControllerConfigEntry>,
 }
@@ -90,12 +108,21 @@ impl Default for AppConfig {
             poll_interval_sec: default_poll_interval_sec(),
             idle_poll_interval_sec: default_idle_poll_interval_sec(),
             reorder_helper: default_reorder_helper(),
+            web_enabled: default_true(),
+            web_bind: default_web_bind(),
+            web_port: default_web_port(),
+            web_tls: default_true(),
+            web_require_pin: default_true(),
             controllers: BTreeMap::new(),
         }
     }
 }
 
 impl AppConfig {
+    pub fn web_scheme(&self) -> &'static str {
+        if self.web_tls { "https" } else { "http" }
+    }
+
     pub fn get_profile(&self, mac: &str, fallback_name: &str) -> ControllerProfile {
         let norm = mac.to_uppercase();
         let entry = self.controllers.get(&norm).or_else(|| {

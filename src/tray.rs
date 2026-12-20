@@ -1,5 +1,6 @@
 //! Native Linux system tray indicator (StatusNotifierItem + DBusMenu) in pure Rust via `zbus`.
 
+use crate::auth::AuthManager;
 use crate::config::{AppConfig, config_path, icons_dir, load_config, project_root, save_config};
 use crate::devices::{
     ControllerInfo, disconnect_bluetooth, discover_controllers, ensure_bluetooth_connectable,
@@ -7,13 +8,17 @@ use crate::devices::{
 };
 use crate::idle::IdleMonitor;
 use crate::notifications::{send_info_notification, send_notification};
+use crate::server::run_web_server;
+use crate::state::AppBridge;
+use crate::tls::detect_lan_ip;
 use futures_util::StreamExt;
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, SystemTime};
-use tokio::sync::{Mutex as AsyncMutex, Notify, mpsc};
+use tokio::sync::{Mutex as AsyncMutex, Notify, mpsc, watch};
 use tracing::{debug, info, warn};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Str, StructureBuilder, Value};
@@ -30,10 +35,16 @@ const ID_SEP_ACTIONS: i32 = 200;
 const ID_ACT_SWAP: i32 = 210;
 const ID_ACT_OFF_ALL: i32 = 211;
 const ID_ACT_IDLE_TOGGLE: i32 = 212;
+const ID_SEP_WEB: i32 = 230;
+const ID_WEB_OPEN: i32 = 231;
+const ID_WEB_PIN: i32 = 232;
+const ID_WEB_RESET_PIN: i32 = 233;
 const ID_SEP_UTIL: i32 = 250;
 const ID_UTIL_LOGS: i32 = 260;
 const ID_UTIL_CFG: i32 = 261;
-const ID_UTIL_RESTART: i32 = 262;
+const ID_UTIL_AUTOSTART: i32 = 262;
+const ID_UTIL_RESTART: i32 = 263;
+const ID_UTIL_STOP: i32 = 264;
 
 #[derive(Clone)]
 enum TrayAction {
@@ -42,9 +53,14 @@ enum TrayAction {
     SwapSlots,
     MakeP1 { key: String },
     ToggleIdleAutoOff,
+    OpenWeb,
+    CopyPin,
+    ResetPin,
     OpenLogs,
     OpenConfig,
+    ToggleAutostart,
     RestartService,
+    StopService,
 }
 
 #[derive(Clone)]
@@ -53,6 +69,7 @@ struct MenuItemSpec {
     is_separator: bool,
     label: String,
     enabled: bool,
+    toggle_checked: Option<bool>,
 }
 
 fn battery_badge(ctrl: &ControllerInfo) -> String {
@@ -90,13 +107,17 @@ struct TrayShared {
     title: String,
     status: String,
     icons_dir: String,
+    web_enabled: bool,
+    web_url: String,
+    pairing_pin: String,
+    autostart_enabled: bool,
     revision: u32,
     menu_items: Vec<MenuItemSpec>,
     callbacks: HashMap<i32, TrayAction>,
 }
 
 impl TrayShared {
-    fn new(cfg: AppConfig, icons_dir: String) -> Self {
+    fn new(cfg: AppConfig, icons_dir: String, web_enabled: bool, web_url: String, pairing_pin: String) -> Self {
         let mut s = Self {
             cfg,
             controllers: Vec::new(),
@@ -104,6 +125,10 @@ impl TrayShared {
             title: "UziGamepad".to_string(),
             status: "Passive".to_string(), // Hidden until 1+ controllers connect
             icons_dir,
+            web_enabled,
+            web_url,
+            pairing_pin,
+            autostart_enabled: is_linux_autostart_enabled(),
             revision: 1,
             menu_items: Vec::new(),
             callbacks: HashMap::new(),
@@ -129,6 +154,7 @@ impl TrayShared {
                 is_separator,
                 label,
                 enabled,
+                toggle_checked: None,
             });
         };
 
@@ -224,25 +250,44 @@ impl TrayShared {
             );
         }
 
-        let idle_mark = if self.cfg.idle_auto_off_enabled {
-            "☑"
-        } else {
-            "☐"
-        };
         add(
             ID_ACT_IDLE_TOGGLE,
             false,
-            format!(
-                "{idle_mark} Auto-Off Idle ({} min)",
-                self.cfg.idle_timeout_minutes
-            ),
+            format!("⏱️ Auto-Off Idle ({} min)", self.cfg.idle_timeout_minutes),
             true,
             Some(TrayAction::ToggleIdleAutoOff),
         );
 
+        if self.web_enabled {
+            add(ID_SEP_WEB, true, String::new(), true, None);
+            add(
+                ID_WEB_OPEN,
+                false,
+                "🌐 Open UziGamepad Web".to_string(),
+                true,
+                Some(TrayAction::OpenWeb),
+            );
+            if self.cfg.web_require_pin && !self.pairing_pin.is_empty() {
+                add(
+                    ID_WEB_PIN,
+                    false,
+                    format!("🔑 Pairing PIN: {} (Copy)", self.pairing_pin),
+                    true,
+                    Some(TrayAction::CopyPin),
+                );
+                add(
+                    ID_WEB_RESET_PIN,
+                    false,
+                    "♻️ Reset Pairing PIN".to_string(),
+                    true,
+                    Some(TrayAction::ResetPin),
+                );
+            }
+        }
+
         add(ID_SEP_UTIL, true, String::new(), true, None);
 
-        // 4. Utility actions
+        // 4. Utility & Service actions
         add(
             ID_UTIL_LOGS,
             false,
@@ -258,12 +303,32 @@ impl TrayShared {
             Some(TrayAction::OpenConfig),
         );
         add(
+            ID_UTIL_AUTOSTART,
+            false,
+            "🚀 Start with Linux".to_string(),
+            true,
+            Some(TrayAction::ToggleAutostart),
+        );
+        add(
             ID_UTIL_RESTART,
             false,
             "🔄 Restart Service".to_string(),
             true,
             Some(TrayAction::RestartService),
         );
+        add(
+            ID_UTIL_STOP,
+            false,
+            "⏹️ Stop Service".to_string(),
+            true,
+            Some(TrayAction::StopService),
+        );
+        if let Some(it) = items.iter_mut().find(|m| m.id == ID_ACT_IDLE_TOGGLE) {
+            it.toggle_checked = Some(self.cfg.idle_auto_off_enabled);
+        }
+        if let Some(it) = items.iter_mut().find(|m| m.id == ID_UTIL_AUTOSTART) {
+            it.toggle_checked = Some(self.autostart_enabled);
+        }
 
         self.menu_items = items;
         self.callbacks = callbacks;
@@ -284,6 +349,16 @@ fn item_props_map(spec: &MenuItemSpec) -> HashMap<String, OwnedValue> {
         );
         map.insert("enabled".to_string(), OwnedValue::from(spec.enabled));
         map.insert("visible".to_string(), OwnedValue::from(true));
+        if let Some(checked) = spec.toggle_checked {
+            map.insert(
+                "toggle-type".to_string(),
+                OwnedValue::from(Str::from("checkmark")),
+            );
+            map.insert(
+                "toggle-state".to_string(),
+                OwnedValue::from(if checked { 1i32 } else { 0i32 }),
+            );
+        }
     }
     map
 }
@@ -454,7 +529,17 @@ impl DBusMenu {
         OwnedValue::from(Str::from(""))
     }
 
-    fn about_to_show(&self, _id: i32) -> bool {
+    fn about_to_show(&self, id: i32) -> bool {
+        if id == 0 {
+            let live = is_linux_autostart_enabled();
+            let mut guard = self.shared.lock().unwrap();
+            if guard.autostart_enabled != live {
+                guard.autostart_enabled = live;
+                guard.revision = guard.revision.wrapping_add(1).max(1);
+                guard.rebuild_menu(now_epoch_secs());
+                return true;
+            }
+        }
         false
     }
 
@@ -476,6 +561,49 @@ impl DBusMenu {
 }
 
 // --- Tray Helpers ---
+
+fn is_linux_autostart_enabled() -> bool {
+    Command::new("systemctl")
+        .args(["--user", "is-enabled", "uzigamepad.service"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+fn set_linux_autostart(enable: bool) -> bool {
+    let action = if enable { "enable" } else { "disable" };
+    let _ = Command::new("systemctl")
+        .args(["--user", action, "uzigamepad.service"])
+        .status();
+    is_linux_autostart_enabled()
+}
+
+fn copy_to_clipboard(text: &str) -> bool {
+    let candidates: &[(&str, &[&str])] = &[
+        ("wl-copy", &[]),
+        ("xclip", &["-selection", "clipboard"]),
+        ("xsel", &["--clipboard", "--input"]),
+    ];
+    for (bin, args) in candidates {
+        if let Ok(mut child) = Command::new(bin)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                if stdin.write_all(text.as_bytes()).is_ok() {
+                    drop(stdin);
+                    if child.wait().map(|s| s.success()).unwrap_or(false) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
 
 fn pick_icon_title_status(
     cfg: &AppConfig,
@@ -602,6 +730,7 @@ struct StateSignature {
     )>,
     idle_auto_off_enabled: bool,
     idle_timeout_minutes: u64,
+    pairing_pin: String,
 }
 
 struct DaemonState {
@@ -656,7 +785,13 @@ impl DaemonState {
         }
     }
 
-    fn process_lifecycle_and_alerts(&mut self, cfg: &AppConfig, ctrls: &[ControllerInfo], now: f64) {
+    fn process_lifecycle_and_alerts(
+        &mut self,
+        cfg: &AppConfig,
+        ctrls: &[ControllerInfo],
+        now: f64,
+        bridge: &AppBridge,
+    ) {
         let in_reorder_window = now < *self.reordering_until.lock().unwrap();
         let mut current_map: HashMap<String, ControllerInfo> = HashMap::with_capacity(ctrls.len());
         for c in ctrls {
@@ -673,10 +808,12 @@ impl DaemonState {
                         .battery_percent
                         .map(|p| format!("{p}%"))
                         .unwrap_or_else(|| "N/A".to_string());
+                    let detail = format!("P{} · {} · {}", ctrl.slot, pct, connection_and_charge_text(ctrl));
+                    bridge.push_event("connect", format!("{} {} Connected", ctrl.icon, ctrl.name), &detail);
                     send_info_notification(
                         cfg,
                         &format!("{} {} Connected", ctrl.icon, ctrl.name),
-                        &format!("P{} · {} · {}", ctrl.slot, pct, connection_and_charge_text(ctrl)),
+                        &detail,
                     );
                 }
             }
@@ -689,13 +826,16 @@ impl DaemonState {
                 {
                     let reason = self.disconnect_reasons.lock().unwrap().remove(&key);
                     if reason.is_none() {
+                        let dur = format_duration(prev.session_seconds_at(now));
+                        bridge.push_event(
+                            "disconnect",
+                            format!("{} {} Disconnected", prev.icon, prev.name),
+                            format!("Session lasted {dur}."),
+                        );
                         send_info_notification(
                             cfg,
                             &format!("{} {} Disconnected", prev.icon, prev.name),
-                            &format!(
-                                "Session lasted {}.",
-                                format_duration(prev.session_seconds_at(now))
-                            ),
+                            &format!("Session lasted {dur}."),
                         );
                     }
                     self.session_starts.remove(&key);
@@ -724,6 +864,11 @@ impl DaemonState {
             let prev_warn = self.battery_warned.get(key).copied();
             if pct <= cfg.critical_battery_warning && prev_warn != Some("critical") {
                 self.battery_warned.insert(key.clone(), "critical");
+                bridge.push_event(
+                    "battery",
+                    format!("Critical battery: {} ({pct}%)", ctrl.name),
+                    format!("P{} is nearly empty", ctrl.slot),
+                );
                 send_notification(
                     cfg,
                     &format!("🪫 {} Critical Battery ({pct}%)", ctrl.name),
@@ -733,6 +878,11 @@ impl DaemonState {
                 );
             } else if pct <= cfg.low_battery_warning && prev_warn.is_none() {
                 self.battery_warned.insert(key.clone(), "low");
+                bridge.push_event(
+                    "battery",
+                    format!("Low battery: {} ({pct}%)", ctrl.name),
+                    format!("P{} battery is at {pct}%", ctrl.slot),
+                );
                 send_notification(
                     cfg,
                     &format!("🪫 {} Low Battery ({pct}%)", ctrl.name),
@@ -791,9 +941,11 @@ async fn do_disconnect_with_notification(
 
 #[allow(clippy::too_many_arguments)]
 async fn refresh_state(
-    session_conn: &Connection,
+    session_conn: Option<&Connection>,
     sys_conn: Option<&Connection>,
     shared: &Arc<StdMutex<TrayShared>>,
+    bridge: &Arc<AppBridge>,
+    auth: &Arc<AuthManager>,
     state: &mut DaemonState,
     worker_lock: &Arc<AsyncMutex<()>>,
     wake_notify: &Arc<Notify>,
@@ -801,6 +953,13 @@ async fn refresh_state(
 ) -> Duration {
     let cfg = state.reload_config_if_changed(shared);
     let now = now_epoch_secs();
+
+    if bridge
+        .idle_reset_flag
+        .swap(false, std::sync::atomic::Ordering::SeqCst)
+    {
+        state.idle_monitor.reset_all(now);
+    }
 
     if cfg.ensure_bt_connectable && (now - state.last_bt_check >= 120.0) {
         state.last_bt_check = now;
@@ -816,7 +975,16 @@ async fn refresh_state(
     }
 
     state.idle_monitor.sync_controllers(&ctrls, now);
-    state.process_lifecycle_and_alerts(&cfg, &ctrls, now);
+    state.process_lifecycle_and_alerts(&cfg, &ctrls, now, bridge);
+
+    // Collect per-controller idle seconds for the live WebApp snapshot
+    let mut idle_map = HashMap::with_capacity(ctrls.len());
+    for ctrl in &ctrls {
+        let key = ctrl.identifier().to_string();
+        let secs = state.idle_monitor.idle_seconds(&key, now) as u64;
+        idle_map.insert(key, secs);
+    }
+    bridge.update_live(&cfg, &ctrls, idle_map, now);
 
     // Check idle auto-off timeouts
     if cfg.idle_auto_off_enabled && now >= reordering_until {
@@ -842,8 +1010,14 @@ async fn refresh_state(
                     let sys_c = sys_conn.cloned();
                     let reasons_c = state.disconnect_reasons.clone();
                     let wake_c = wake_notify.clone();
+                    let bridge_c = bridge.clone();
                     tokio::spawn(async move {
                         let _guard = guard;
+                        bridge_c.push_event(
+                            "idle",
+                            format!("Auto-off: {}", ctrl_c.name),
+                            format!("Idle for {} min", cfg_c.idle_timeout_minutes),
+                        );
                         do_disconnect_with_notification(
                             &cfg_c,
                             &ctrl_c,
@@ -861,6 +1035,7 @@ async fn refresh_state(
     }
 
     let (new_icon, new_title, new_status) = pick_icon_title_status(&cfg, &ctrls);
+    let current_pin = auth.pin();
 
     let sig = StateSignature {
         controllers: ctrls
@@ -880,6 +1055,7 @@ async fn refresh_state(
             .collect(),
         idle_auto_off_enabled: cfg.idle_auto_off_enabled,
         idle_timeout_minutes: cfg.idle_timeout_minutes,
+        pairing_pin: current_pin.clone(),
     };
 
     let menu_changed = force_menu || state.last_signature.as_ref() != Some(&sig);
@@ -887,6 +1063,7 @@ async fn refresh_state(
     let (icon_changed, title_changed, status_changed, new_rev) = {
         let mut g = shared.lock().unwrap();
         g.controllers = ctrls.clone();
+        g.pairing_pin = current_pin;
         let ic = g.icon_name != new_icon;
         let tc = g.title != new_title;
         let sc = g.status != new_status;
@@ -913,40 +1090,42 @@ async fn refresh_state(
         state.last_signature = Some(sig);
     }
 
-    // Emit D-Bus signals
-    if (icon_changed || title_changed || status_changed)
-        && let Ok(iface_ref) = session_conn
-            .object_server()
-            .interface::<_, StatusNotifierItem>("/StatusNotifierItem")
-            .await
-    {
-        let emitter = iface_ref.signal_emitter();
-        if icon_changed {
-            let _ = StatusNotifierItem::new_icon(emitter).await;
+    // Emit D-Bus signals if tray is active
+    if let Some(conn) = session_conn {
+        if (icon_changed || title_changed || status_changed)
+            && let Ok(iface_ref) = conn
+                .object_server()
+                .interface::<_, StatusNotifierItem>("/StatusNotifierItem")
+                .await
+        {
+            let emitter = iface_ref.signal_emitter();
+            if icon_changed {
+                let _ = StatusNotifierItem::new_icon(emitter).await;
+            }
+            if title_changed {
+                let _ = StatusNotifierItem::new_title(emitter).await;
+            }
+            if status_changed {
+                let _ = StatusNotifierItem::new_status(emitter, new_status).await;
+            }
         }
-        if title_changed {
-            let _ = StatusNotifierItem::new_title(emitter).await;
-        }
-        if status_changed {
-            let _ = StatusNotifierItem::new_status(emitter, new_status).await;
-        }
-    }
 
-    if let Some(rev) = new_rev
-        && let Ok(iface_ref) = session_conn
-            .object_server()
-            .interface::<_, DBusMenu>("/MenuBar")
-            .await
-    {
-        let _ = DBusMenu::layout_updated(iface_ref.signal_emitter(), rev, 0).await;
+        if let Some(rev) = new_rev
+            && let Ok(iface_ref) = conn
+                .object_server()
+                .interface::<_, DBusMenu>("/MenuBar")
+                .await
+        {
+            let _ = DBusMenu::layout_updated(iface_ref.signal_emitter(), rev, 0).await;
+        }
     }
 
     state.desired_poll_interval(&cfg, &ctrls, now)
 }
 
-pub async fn run_tray() -> Result<(), String> {
+pub async fn run_daemon(enable_tray: bool, enable_web: bool) -> Result<(), String> {
     let icons_path = icons_dir();
-    if !icons_path.join("uzigamepad-ok.png").exists() {
+    if enable_tray && !icons_path.join("uzigamepad-ok.png").exists() {
         let gen_script = project_root().join("icons").join("generate_icons.py");
         if gen_script.exists() {
             let _ = Command::new("/usr/bin/python3").arg(gen_script).status();
@@ -954,52 +1133,93 @@ pub async fn run_tray() -> Result<(), String> {
     }
 
     let cfg = load_config();
+    let auth = Arc::new(
+        AuthManager::load_or_create()
+            .map_err(|e| format!("Failed to initialize auth manager: {e}"))?,
+    );
+
+    let web_active = enable_web && cfg.web_enabled;
+    let lan_ip = detect_lan_ip().unwrap_or_else(|| "127.0.0.1".to_string());
+    let web_url = format!("{}://{}:{}", cfg.web_scheme(), lan_ip, cfg.web_port);
+
     let shared = Arc::new(StdMutex::new(TrayShared::new(
-        cfg,
+        cfg.clone(),
         icons_path.to_string_lossy().to_string(),
+        web_active,
+        web_url.clone(),
+        auth.pin(),
     )));
 
     let (action_tx, mut action_rx) = mpsc::unbounded_channel::<TrayAction>();
     let wake_notify = Arc::new(Notify::new());
     let worker_lock = Arc::new(AsyncMutex::new(()));
 
-    let session_conn = Connection::session()
-        .await
-        .map_err(|e| format!("Failed connecting to session D-Bus: {e}"))?;
     let sys_conn = Connection::system().await.ok();
-
-    let sni = StatusNotifierItem {
-        shared: shared.clone(),
-    };
-    let menu = DBusMenu {
-        shared: shared.clone(),
-        action_tx,
-    };
-
-    session_conn
-        .object_server()
-        .at("/MenuBar", menu)
-        .await
-        .map_err(|e| format!("Failed exporting /MenuBar: {e}"))?;
-    session_conn
-        .object_server()
-        .at("/StatusNotifierItem", sni)
-        .await
-        .map_err(|e| format!("Failed exporting /StatusNotifierItem: {e}"))?;
-
-    let bus_name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
-    session_conn
-        .request_name(bus_name.as_str())
-        .await
-        .map_err(|e| format!("Failed requesting D-Bus name {bus_name}: {e}"))?;
-
-    register_tray(&session_conn).await;
-
     let mut state = DaemonState::new();
+
+    let bridge = Arc::new(AppBridge::new(
+        cfg.clone(),
+        sys_conn.clone(),
+        worker_lock.clone(),
+        wake_notify.clone(),
+        state.disconnect_reasons.clone(),
+        state.reordering_until.clone(),
+    ));
+
+    // Optionally register GNOME system tray
+    let session_conn = if enable_tray {
+        let conn = Connection::session()
+            .await
+            .map_err(|e| format!("Failed connecting to session D-Bus: {e}"))?;
+
+        let sni = StatusNotifierItem {
+            shared: shared.clone(),
+        };
+        let menu = DBusMenu {
+            shared: shared.clone(),
+            action_tx,
+        };
+
+        conn.object_server()
+            .at("/MenuBar", menu)
+            .await
+            .map_err(|e| format!("Failed exporting /MenuBar: {e}"))?;
+        conn.object_server()
+            .at("/StatusNotifierItem", sni)
+            .await
+            .map_err(|e| format!("Failed exporting /StatusNotifierItem: {e}"))?;
+
+        let bus_name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
+        conn.request_name(bus_name.as_str())
+            .await
+            .map_err(|e| format!("Failed requesting D-Bus name {bus_name}: {e}"))?;
+
+        register_tray(&conn).await;
+        Some(conn)
+    } else {
+        None
+    };
+
+    // Start embedded HTTPS LAN WebApp server
+    let (web_shutdown_tx, web_shutdown_rx) = watch::channel(false);
+    let web_task = if web_active {
+        let bridge_c = bridge.clone();
+        let auth_c = auth.clone();
+        Some(tokio::spawn(async move {
+            if let Err(e) = run_web_server(bridge_c, auth_c, web_shutdown_rx).await {
+                warn!("UziGamepad WebApp server exited with error: {e}");
+            }
+        }))
+    } else {
+        None
+    };
+
     let mut poll_interval = refresh_state(
-        &session_conn,
+        session_conn.as_ref(),
         sys_conn.as_ref(),
         &shared,
+        &bridge,
+        &auth,
         &mut state,
         &worker_lock,
         &wake_notify,
@@ -1009,8 +1229,8 @@ pub async fn run_tray() -> Result<(), String> {
     state.initialized = true;
 
     // Watch StatusNotifierWatcher restarts (e.g. GNOME Shell restart / unlock)
-    {
-        let watcher_conn = session_conn.clone();
+    if let Some(ref sc) = session_conn {
+        let watcher_conn = sc.clone();
         let watcher_wake = wake_notify.clone();
         tokio::spawn(async move {
             if let Ok(dbus_proxy) = zbus::fdo::DBusProxy::new(&watcher_conn).await
@@ -1101,7 +1321,10 @@ pub async fn run_tray() -> Result<(), String> {
         });
     }
 
-    info!("UziGamepad native Rust D-Bus tray indicator started.");
+    info!(
+        "UziGamepad daemon started (tray={}, web={}).",
+        enable_tray, web_active
+    );
 
     let mut sigterm =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
@@ -1110,9 +1333,11 @@ pub async fn run_tray() -> Result<(), String> {
         tokio::select! {
             _ = tokio::time::sleep(poll_interval) => {
                 poll_interval = refresh_state(
-                    &session_conn,
+                    session_conn.as_ref(),
                     sys_conn.as_ref(),
                     &shared,
+                    &bridge,
+                    &auth,
                     &mut state,
                     &worker_lock,
                     &wake_notify,
@@ -1121,9 +1346,11 @@ pub async fn run_tray() -> Result<(), String> {
             }
             _ = wake_notify.notified() => {
                 poll_interval = refresh_state(
-                    &session_conn,
+                    session_conn.as_ref(),
                     sys_conn.as_ref(),
                     &shared,
+                    &bridge,
+                    &auth,
                     &mut state,
                     &worker_lock,
                     &wake_notify,
@@ -1134,6 +1361,7 @@ pub async fn run_tray() -> Result<(), String> {
                 handle_tray_action(
                     action,
                     &shared,
+                    &auth,
                     &mut state,
                     sys_conn.as_ref(),
                     &worker_lock,
@@ -1141,7 +1369,7 @@ pub async fn run_tray() -> Result<(), String> {
                 );
             }
             _ = tokio::signal::ctrl_c() => {
-                info!("Received SIGINT, shutting down UziGamepad tray.");
+                info!("Received SIGINT, shutting down UziGamepad daemon.");
                 break;
             }
             _ = async {
@@ -1151,12 +1379,16 @@ pub async fn run_tray() -> Result<(), String> {
                     std::future::pending::<()>().await;
                 }
             } => {
-                info!("Received SIGTERM, shutting down UziGamepad tray.");
+                info!("Received SIGTERM, shutting down UziGamepad daemon.");
                 break;
             }
         }
     }
 
+    let _ = web_shutdown_tx.send(true);
+    if let Some(t) = web_task {
+        let _ = tokio::time::timeout(Duration::from_secs(2), t).await;
+    }
     state.idle_monitor.stop();
     Ok(())
 }
@@ -1164,6 +1396,7 @@ pub async fn run_tray() -> Result<(), String> {
 fn handle_tray_action(
     action: TrayAction,
     shared: &Arc<StdMutex<TrayShared>>,
+    auth: &Arc<AuthManager>,
     state: &mut DaemonState,
     sys_conn: Option<&Connection>,
     worker_lock: &Arc<AsyncMutex<()>>,
@@ -1325,11 +1558,58 @@ fn handle_tray_action(
             state.cfg_mtime = read_cfg_mtime();
             wake_notify.notify_one();
         }
+        TrayAction::OpenWeb => {
+            let url = shared.lock().unwrap().web_url.clone();
+            let _ = Command::new("xdg-open")
+                .arg(url)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+        }
+        TrayAction::CopyPin => {
+            let (cfg, pin) = {
+                let g = shared.lock().unwrap();
+                (g.cfg.clone(), g.pairing_pin.clone())
+            };
+            if !pin.is_empty() && copy_to_clipboard(&pin) {
+                info!("Copied UziGamepad Pairing PIN to clipboard");
+                send_info_notification(
+                    &cfg,
+                    "UziGamepad Pairing PIN",
+                    &format!("PIN {pin} copied to clipboard"),
+                );
+            }
+        }
+        TrayAction::ResetPin => match auth.rotate() {
+            Ok(new_pin) => {
+                let cfg = shared.lock().unwrap().cfg.clone();
+                send_info_notification(
+                    &cfg,
+                    "♻️ UziGamepad Pairing PIN Reset",
+                    &format!("New PIN: {new_pin} (previous web sessions revoked)"),
+                );
+                wake_notify.notify_one();
+            }
+            Err(e) => warn!("Failed rotating PIN: {e}"),
+        },
         TrayAction::OpenLogs => open_terminal_logs(),
         TrayAction::OpenConfig => open_config_file(),
+        TrayAction::ToggleAutostart => {
+            let target = !shared.lock().unwrap().autostart_enabled;
+            let new_val = set_linux_autostart(target);
+            shared.lock().unwrap().autostart_enabled = new_val;
+            wake_notify.notify_one();
+        }
         TrayAction::RestartService => {
             let _ = Command::new("systemctl")
                 .args(["--user", "restart", "uzigamepad.service"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+        }
+        TrayAction::StopService => {
+            let _ = Command::new("systemctl")
+                .args(["--user", "stop", "uzigamepad.service"])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn();
@@ -1367,7 +1647,13 @@ mod tests {
 
     #[test]
     fn dbusmenu_ids_are_unique_and_serialize_cleanly() {
-        let mut shared = TrayShared::new(AppConfig::default(), "/tmp".to_string());
+        let mut shared = TrayShared::new(
+            AppConfig::default(),
+            "/tmp".to_string(),
+            true,
+            "https://127.0.0.1:8006".to_string(),
+            "123456".to_string(),
+        );
         shared.controllers = vec![
             sample_ctrl(1, "AA:BB:CC:DD:EE:01", "DualSense (Black)", 80),
             sample_ctrl(2, "AA:BB:CC:DD:EE:02", "DualShock 4 (Green Camo)", 20),

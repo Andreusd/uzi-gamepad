@@ -1,0 +1,1964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <title>UziGamepad</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #141923;
+      --surface-2: #1c2331;
+      --surface-3: #232c3d;
+      --border: #263042;
+      --text: #eef3fb;
+      --muted: #8b98b0;
+      --accent: #3b8eff;
+      --accent-soft: rgba(59, 142, 255, 0.16);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --purple: #a855f7;
+      --purple-soft: rgba(168, 85, 247, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    button, input, select {
+      font-family: inherit;
+    }
+
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+      background: rgba(11, 14, 20, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .dot.ok {
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+    }
+
+    .dot.warn {
+      background: var(--amber);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .pill-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .pill-btn:active {
+      transform: scale(0.97);
+      background: var(--surface-2);
+    }
+
+    .pill-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .pill-btn.blue {
+      background: var(--accent-soft);
+      border-color: rgba(59, 142, 255, 0.45);
+      color: #93c5fd;
+    }
+
+    .pill-btn.green {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .pill-btn.amber {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    .pill-btn.purple {
+      background: var(--purple-soft);
+      border-color: rgba(168, 85, 247, 0.45);
+      color: #d8b4fe;
+    }
+
+    .pill-btn.danger {
+      background: var(--red-soft);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .pill-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Main Scroll Area */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      padding-bottom: 24px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tab-pane.active {
+      display: flex;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 8px 12px max(10px, env(safe-area-inset-bottom));
+      background: rgba(11, 14, 20, 0.96);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      border-radius: 12px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.15s;
+    }
+
+    .nav-btn .nav-ico {
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .nav-btn.active {
+      background: var(--accent-soft);
+      border-color: rgba(59, 142, 255, 0.35);
+      color: var(--text);
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+      margin: 4px 2px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .badge.slot-p1 {
+      background: var(--accent-soft);
+      border-color: rgba(59, 142, 255, 0.5);
+      color: #93c5fd;
+    }
+
+    .badge.slot-p2 {
+      background: var(--purple-soft);
+      border-color: rgba(168, 85, 247, 0.5);
+      color: #d8b4fe;
+    }
+
+    .badge.bat-ok {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #86efac;
+    }
+
+    .badge.bat-low {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    .badge.bat-crit {
+      background: var(--red-soft);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .badge.bat-chg {
+      background: var(--accent-soft);
+      border-color: rgba(59, 142, 255, 0.45);
+      color: #93c5fd;
+    }
+
+    /* Controller Card */
+    .ctrl-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .ctrl-identity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .ctrl-emoji {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .ctrl-name {
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .meter-bar {
+      width: 100%;
+      height: 7px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid rgba(38, 48, 66, 0.8);
+      border-radius: 11px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .stat-label {
+      font-size: 10.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .stat-val {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .spark-wrap {
+      background: var(--surface-2);
+      border: 1px solid rgba(38, 48, 66, 0.7);
+      border-radius: 11px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .spark-label {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .ctrl-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .ctrl-actions .pill-btn {
+      flex: 1 1 auto;
+      padding: 8px 10px;
+    }
+
+    .quick-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .quick-bar .pill-btn {
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+
+    .empty-card {
+      text-align: center;
+      padding: 34px 18px;
+      align-items: center;
+      color: var(--muted);
+    }
+
+    .empty-card .big-ico {
+      font-size: 42px;
+      margin-bottom: 4px;
+    }
+
+    .empty-card h3 {
+      margin: 0;
+      color: var(--text);
+      font-size: 16px;
+    }
+
+    .empty-card p {
+      margin: 0;
+      font-size: 13px;
+      max-width: 340px;
+      line-height: 1.45;
+    }
+
+    /* Saved controllers & events */
+    .list-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border: 1px solid rgba(38, 48, 66, 0.7);
+      border-radius: 12px;
+    }
+
+    .list-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .list-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .list-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .event-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(38, 48, 66, 0.5);
+    }
+
+    .event-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .event-time {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      flex-shrink: 0;
+    }
+
+    /* Gamepad Tester */
+    .selector-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .sticks-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .sticks-grid {
+        grid-template-columns: 1fr;
+      }
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .stick-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stick-svg {
+      width: 170px;
+      height: 170px;
+      display: block;
+    }
+
+    .stick-metrics {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      font-size: 11.5px;
+    }
+
+    .metric-pill {
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 6px 8px;
+      display: flex;
+      justify-content: space-between;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .triggers-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .trig-box {
+      background: var(--surface-2);
+      border-radius: 11px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .trig-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .btn-matrix {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+
+    .gbtn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 9px 4px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      transition: background 0.06s, color 0.06s, border-color 0.06s, transform 0.06s;
+      user-select: none;
+    }
+
+    .gbtn.pressed {
+      background: var(--accent);
+      border-color: #7cc0ff;
+      color: #fff;
+      transform: scale(0.96);
+      box-shadow: 0 0 12px rgba(59, 142, 255, 0.55);
+    }
+
+    /* Settings Form */
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(38, 48, 66, 0.5);
+    }
+
+    .setting-row:last-child {
+      border-bottom: none;
+    }
+
+    .setting-label {
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .setting-desc {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 2px;
+      bottom: 2px;
+      background: var(--text);
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    .switch input:checked + .slider {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .switch input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    .chip-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #93c5fd;
+    }
+
+    .input-field {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13px;
+      width: 100%;
+      outline: none;
+    }
+
+    .input-field:focus {
+      border-color: var(--accent);
+    }
+
+    .num-input {
+      width: 72px;
+      text-align: center;
+      padding: 6px 8px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* PIN Overlay & Modal */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 10, 15, 0.92);
+      backdrop-filter: blur(12px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .overlay.show {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .pin-input {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 13px;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 8px;
+      text-align: center;
+      width: 100%;
+      outline: none;
+    }
+
+    .pin-input:focus {
+      border-color: var(--accent);
+    }
+
+    .err-text {
+      color: #fca5a5;
+      font-size: 12.5px;
+      min-height: 18px;
+      text-align: center;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 78px;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 200;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .toast.ok { border-color: rgba(34, 197, 94, 0.5); }
+    .toast.err { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-icon" src="/icon.svg" alt="UziGamepad" />
+        <div style="min-width:0">
+          <div class="brand-title">
+            <span id="connDot" class="dot warn"></span>
+            <span>UziGamepad</span>
+          </div>
+          <div id="brandSub" class="brand-sub">Connecting…</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="topSwapBtn" class="pill-btn blue" style="display:none" onclick="swapSlots()">🔀 Swap</button>
+        <button class="pill-btn" onclick="refreshState(true)" title="Refresh">↻</button>
+        <button id="logoutBtn" class="pill-btn" style="display:none" onclick="logout()" title="Lock">🔒</button>
+      </div>
+    </header>
+
+    <!-- Main View -->
+    <main class="main">
+      <!-- Tab 1: Controllers -->
+      <section id="tab-controllers" class="tab-pane active">
+        <div id="quickBar" class="quick-bar" style="display:none">
+          <button class="pill-btn blue" onclick="swapSlots()">🔀 Swap P1 ↔ P2</button>
+          <button class="pill-btn danger" onclick="powerOff('all')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg> Turn Off All</button>
+        </div>
+
+        <div id="controllersList" style="display:flex;flex-direction:column;gap:12px"></div>
+
+        <div id="savedSection" style="display:none;flex-direction:column;gap:8px">
+          <div class="section-title">
+            <span>Saved Controllers</span>
+            <button class="pill-btn" style="padding:4px 9px;font-size:11px" onclick="openProfileModal()">+ Add MAC</button>
+          </div>
+          <div id="savedList" style="display:flex;flex-direction:column;gap:7px"></div>
+        </div>
+
+        <div id="eventsSection" class="card" style="display:none">
+          <div class="card-header">
+            <span class="section-title" style="margin:0">Recent Activity</span>
+            <span id="eventsCount" class="badge">0</span>
+          </div>
+          <div id="eventsList"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Live Gamepad Tester -->
+      <section id="tab-tester" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div style="font-weight:700;font-size:14px">Live Input &amp; Drift Analyzer</div>
+            <span id="testerHzBadge" class="badge">0 Hz</span>
+          </div>
+          <div id="testerSelector" class="selector-row"></div>
+          <div id="testerControls" class="selector-row" style="display:none">
+            <button class="pill-btn amber" onclick="pingSelectedTester('ping')">📳 Ping Rumble</button>
+            <button class="pill-btn purple" onclick="pingSelectedTester('find')">🔍 Strong Buzz</button>
+            <button class="pill-btn" onclick="resetTesterPeaks()">↺ Reset Peaks</button>
+          </div>
+        </div>
+
+        <div id="testerEmpty" class="card empty-card">
+          <div class="big-ico">🕹️</div>
+          <h3>No Controller Selected</h3>
+          <p>Connect a PlayStation or Linux gamepad to inspect real-time stick drift, circularity, triggers, and buttons.</p>
+        </div>
+
+        <div id="testerActive" style="display:none;flex-direction:column;gap:12px">
+          <div class="sticks-grid">
+            <!-- Left Stick -->
+            <div class="stick-card">
+              <div style="width:100%;display:flex;justify-content:space-between;align-items:center">
+                <strong style="font-size:13px">Left Stick (L3)</strong>
+                <span id="lsDriftBadge" class="badge bat-ok">Drift 0.0%</span>
+              </div>
+              <svg class="stick-svg" viewBox="-110 -110 220 220">
+                <circle cx="0" cy="0" r="95" fill="#101520" stroke="#2a364c" stroke-width="2" />
+                <circle cx="0" cy="0" r="47.5" fill="none" stroke="#1f293b" stroke-width="1" stroke-dasharray="3 3" />
+                <circle cx="0" cy="0" r="9.5" fill="none" stroke="rgba(245,158,11,0.45)" stroke-width="1" />
+                <line x1="-95" y1="0" x2="95" y2="0" stroke="#1f293b" stroke-width="1" />
+                <line x1="0" y1="-95" x2="0" y2="95" stroke="#1f293b" stroke-width="1" />
+                <polygon id="lsPoly" points="" fill="rgba(59,142,255,0.16)" stroke="rgba(59,142,255,0.75)" stroke-width="1.5" />
+                <line id="lsLine" x1="0" y1="0" x2="0" y2="0" stroke="#3b8eff" stroke-width="2" />
+                <circle id="lsDot" cx="0" cy="0" r="7" fill="#3b8eff" stroke="#ffffff" stroke-width="2" />
+              </svg>
+              <div class="stick-metrics">
+                <div class="metric-pill"><span>X</span><span id="lsX">0.000</span></div>
+                <div class="metric-pill"><span>Y</span><span id="lsY">0.000</span></div>
+                <div class="metric-pill"><span>Mag</span><span id="lsMag">0%</span></div>
+                <div class="metric-pill"><span>Err</span><span id="lsErr">--</span></div>
+              </div>
+            </div>
+
+            <!-- Right Stick -->
+            <div class="stick-card">
+              <div style="width:100%;display:flex;justify-content:space-between;align-items:center">
+                <strong style="font-size:13px">Right Stick (R3)</strong>
+                <span id="rsDriftBadge" class="badge bat-ok">Drift 0.0%</span>
+              </div>
+              <svg class="stick-svg" viewBox="-110 -110 220 220">
+                <circle cx="0" cy="0" r="95" fill="#101520" stroke="#2a364c" stroke-width="2" />
+                <circle cx="0" cy="0" r="47.5" fill="none" stroke="#1f293b" stroke-width="1" stroke-dasharray="3 3" />
+                <circle cx="0" cy="0" r="9.5" fill="none" stroke="rgba(245,158,11,0.45)" stroke-width="1" />
+                <line x1="-95" y1="0" x2="95" y2="0" stroke="#1f293b" stroke-width="1" />
+                <line x1="0" y1="-95" x2="0" y2="95" stroke="#1f293b" stroke-width="1" />
+                <polygon id="rsPoly" points="" fill="rgba(168,85,247,0.16)" stroke="rgba(168,85,247,0.75)" stroke-width="1.5" />
+                <line id="rsLine" x1="0" y1="0" x2="0" y2="0" stroke="#a855f7" stroke-width="2" />
+                <circle id="rsDot" cx="0" cy="0" r="7" fill="#a855f7" stroke="#ffffff" stroke-width="2" />
+              </svg>
+              <div class="stick-metrics">
+                <div class="metric-pill"><span>X</span><span id="rsX">0.000</span></div>
+                <div class="metric-pill"><span>Y</span><span id="rsY">0.000</span></div>
+                <div class="metric-pill"><span>Mag</span><span id="rsMag">0%</span></div>
+                <div class="metric-pill"><span>Err</span><span id="rsErr">--</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Analog Triggers -->
+          <div class="card">
+            <div class="triggers-grid">
+              <div class="trig-box">
+                <div class="trig-head"><span>L2 Trigger</span><span id="l2Val">0%</span></div>
+                <div class="meter-bar"><div id="l2Bar" class="meter-fill" style="width:0%;background:var(--accent)"></div></div>
+              </div>
+              <div class="trig-box">
+                <div class="trig-head"><span>R2 Trigger</span><span id="r2Val">0%</span></div>
+                <div class="meter-bar"><div id="r2Bar" class="meter-fill" style="width:0%;background:var(--purple)"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Button Grid -->
+          <div class="card">
+            <div class="section-title" style="margin:0">Buttons &amp; D-Pad</div>
+            <div class="btn-matrix" id="btnMatrix">
+              <div class="gbtn" data-btn="dpad_up">↑ Up</div>
+              <div class="gbtn" data-btn="dpad_down">↓ Down</div>
+              <div class="gbtn" data-btn="dpad_left">← Left</div>
+              <div class="gbtn" data-btn="dpad_right">→ Right</div>
+              <div class="gbtn" data-btn="north">△ / Y</div>
+              <div class="gbtn" data-btn="east">○ / B</div>
+              <div class="gbtn" data-btn="south">✕ / A</div>
+              <div class="gbtn" data-btn="west">□ / X</div>
+              <div class="gbtn" data-btn="l1">L1 / LB</div>
+              <div class="gbtn" data-btn="r1">R1 / RB</div>
+              <div class="gbtn" data-btn="l3">L3</div>
+              <div class="gbtn" data-btn="r3">R3</div>
+              <div class="gbtn" data-btn="select">Share</div>
+              <div class="gbtn" data-btn="mode">PS / Home</div>
+              <div class="gbtn" data-btn="start">Options</div>
+              <div class="gbtn" data-btn="touchpad">Touchpad</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Settings -->
+      <section id="tab-settings" class="tab-pane">
+        <div class="card">
+          <div class="section-title" style="margin:0">Idle Auto-Off</div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Auto-Off Idle Controllers</div>
+              <div class="setting-desc">Powers off Bluetooth controllers after inactivity (ignores stick drift)</div>
+            </div>
+            <label class="switch">
+              <input id="setIdleEnabled" type="checkbox" onchange="saveSettingsFromUi()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span class="setting-label">Idle Timeout (minutes)</span>
+              <input id="setIdleMins" class="input-field num-input" type="number" min="1" max="240" onchange="saveSettingsFromUi()" />
+            </div>
+            <div class="chip-group" id="idlePresets">
+              <button class="chip" onclick="setIdlePreset(5)">5m</button>
+              <button class="chip" onclick="setIdlePreset(10)">10m</button>
+              <button class="chip" onclick="setIdlePreset(15)">15m</button>
+              <button class="chip" onclick="setIdlePreset(30)">30m</button>
+              <button class="chip" onclick="setIdlePreset(45)">45m</button>
+              <button class="chip" onclick="setIdlePreset(60)">60m</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title" style="margin:0">Notifications &amp; Bluetooth</div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Desktop Notifications</div>
+              <div class="setting-desc">Connect, disconnect, idle auto-off, and low battery alerts</div>
+            </div>
+            <label class="switch">
+              <input id="setNotify" type="checkbox" onchange="saveSettingsFromUi()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Keep Bluetooth Connectable</div>
+              <div class="setting-desc">Ensures controllers can wake and reconnect automatically</div>
+            </div>
+            <label class="switch">
+              <input id="setBtConn" type="checkbox" onchange="saveSettingsFromUi()" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Low Battery Warning (%)</div>
+              <div class="setting-desc">Amber indicator &amp; desktop notification threshold</div>
+            </div>
+            <input id="setLowBat" class="input-field num-input" type="number" min="5" max="80" onchange="saveSettingsFromUi()" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Critical Battery Warning (%)</div>
+              <div class="setting-desc">Red indicator &amp; urgent alert threshold</div>
+            </div>
+            <input id="setCritBat" class="input-field num-input" type="number" min="1" max="50" onchange="saveSettingsFromUi()" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="section-title" style="margin:0">Controller Profiles</span>
+            <button class="pill-btn blue" onclick="openProfileModal()">+ Add Profile</button>
+          </div>
+          <div id="settingsProfilesList" style="display:flex;flex-direction:column;gap:7px"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-title" style="margin:0">Server Info</div>
+          <div id="serverInfoBox" style="font-size:12.5px;color:var(--muted);line-height:1.6"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="controllers" onclick="switchTab('controllers')">
+        <span class="nav-ico">🎮</span>
+        <span>Controllers</span>
+      </button>
+      <button class="nav-btn" data-tab="tester" onclick="switchTab('tester')">
+        <span class="nav-ico">🕹️</span>
+        <span>Tester</span>
+      </button>
+      <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')">
+        <span class="nav-ico">⚙️</span>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- PIN Pairing Overlay -->
+  <div id="pinOverlay" class="overlay">
+    <div class="modal-card">
+      <div style="display:flex;align-items:center;gap:10px">
+        <img src="/icon.svg" style="width:36px;height:36px" alt="" />
+        <div>
+          <div style="font-size:17px;font-weight:700">Pair UziGamepad</div>
+          <div id="pinHostSub" style="font-size:12px;color:var(--muted)">Enter 6-digit Pairing PIN</div>
+        </div>
+      </div>
+      <input
+        id="pinInput"
+        class="pin-input"
+        type="password"
+        inputmode="numeric"
+        maxlength="6"
+        autocomplete="one-time-code"
+        placeholder="••••••"
+      />
+      <div id="pinError" class="err-text"></div>
+      <button id="pinSubmitBtn" class="pill-btn primary" style="padding:11px;font-size:14px" onclick="submitPin()">Unlock</button>
+      <div style="font-size:11.5px;color:var(--muted);text-align:center">
+        View PIN in the GNOME top bar menu or run <code>uzigamepad pin</code>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Editor Modal -->
+  <div id="profileModal" class="overlay" onclick="if(event.target===this) closeProfileModal()">
+    <div class="modal-card">
+      <div style="font-size:16px;font-weight:700">Edit Controller Profile</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <label style="font-size:11.5px;color:var(--muted)">Bluetooth MAC Address</label>
+        <input id="profMac" class="input-field" placeholder="AA:BB:CC:DD:EE:FF" style="font-family:monospace;text-transform:uppercase" />
+        <label style="font-size:11.5px;color:var(--muted)">Friendly Name</label>
+        <input id="profName" class="input-field" placeholder="DualSense (Black)" />
+        <label style="font-size:11.5px;color:var(--muted)">Icon</label>
+        <div class="chip-group" id="emojiPicker"></div>
+        <input id="profIcon" class="input-field" placeholder="🎮" style="width:80px;text-align:center;font-size:18px" />
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px">
+        <button class="pill-btn" onclick="closeProfileModal()">Cancel</button>
+        <button class="pill-btn primary" onclick="saveProfileModal()">Save Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const EMOJIS = ["🎮", "⚫", "🟢", "🔵", "⚪", "🔴", "🟣", "🟡", "🟠", "🕹️"];
+    let appInfo = {};
+    let stateData = null;
+    let activeTab = "controllers";
+    let stateWs = null;
+    let stateWsRetry = null;
+
+    // Tester state
+    let testerWs = null;
+    let testerCtrlId = null;
+    const SECTORS = 24;
+    let lsPeaks = new Array(SECTORS).fill(0);
+    let rsPeaks = new Array(SECTORS).fill(0);
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function fmtDuration(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      if (sec < 60) return `${sec}s`;
+      const m = Math.floor(sec / 60);
+      const h = Math.floor(m / 60);
+      const rm = m % 60;
+      if (h > 0) return `${h}h ${String(rm).padStart(2, "0")}m`;
+      return `${m}m`;
+    }
+
+    function fmtClock(ts) {
+      if (!ts) return "";
+      const d = new Date(ts * 1000);
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    let toastTimer = null;
+    function showToast(msg, kind = "ok") {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `toast show ${kind}`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+        ...opts,
+      });
+      if (res.status === 401 && path !== "/api/pair") {
+        showPinOverlay(true);
+        throw new Error("Unauthorized");
+      }
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    }
+
+    // ---------- Auth & Boot ----------
+
+    function showPinOverlay(show) {
+      const ov = document.getElementById("pinOverlay");
+      ov.classList.toggle("show", show);
+      if (show) {
+        const inp = document.getElementById("pinInput");
+        inp.value = "";
+        setTimeout(() => inp.focus(), 60);
+      }
+    }
+
+    async function submitPin() {
+      const inp = document.getElementById("pinInput");
+      const err = document.getElementById("pinError");
+      const btn = document.getElementById("pinSubmitBtn");
+      const pin = inp.value.trim();
+      if (pin.length !== 6) {
+        err.textContent = "Enter all 6 digits.";
+        return;
+      }
+      err.textContent = "";
+      btn.disabled = true;
+      try {
+        const r = await api("/api/pair", { method: "POST", body: JSON.stringify({ pin }) });
+        if (r.ok && r.data.ok) {
+          showPinOverlay(false);
+          startLiveSession();
+        } else {
+          err.textContent = r.data.error || "Invalid PIN.";
+          inp.value = "";
+          inp.focus();
+        }
+      } catch (e) {
+        err.textContent = "Connection error.";
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function logout() {
+      await api("/api/logout", { method: "POST" }).catch(() => {});
+      closeStateWs();
+      closeTesterWs();
+      showPinOverlay(true);
+    }
+
+    document.getElementById("pinInput").addEventListener("input", (e) => {
+      e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+      if (e.target.value.length === 6) submitPin();
+    });
+    document.getElementById("pinInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitPin();
+    });
+
+    async function boot() {
+      initEmojiPicker();
+      try {
+        const r = await fetch("/api/info", { credentials: "same-origin" });
+        appInfo = await r.json();
+        document.getElementById("pinHostSub").textContent = `${appInfo.hostname || "Host"} · Port ${appInfo.port || 8006}`;
+        document.getElementById("logoutBtn").style.display = appInfo.require_pin ? "" : "none";
+        renderServerInfo();
+      } catch {}
+
+      try {
+        const chk = await fetch("/api/auth/check", { credentials: "same-origin" });
+        if (chk.ok) {
+          showPinOverlay(false);
+          startLiveSession();
+        } else {
+          showPinOverlay(true);
+        }
+      } catch {
+        setConnDot("err", "Server unreachable");
+      }
+    }
+
+    function setConnDot(kind, sub) {
+      const dot = document.getElementById("connDot");
+      dot.className = `dot ${kind === "ok" ? "ok" : kind === "warn" ? "warn" : ""}`;
+      if (sub !== undefined) {
+        document.getElementById("brandSub").textContent = sub;
+      }
+    }
+
+    function startLiveSession() {
+      refreshState(false);
+      connectStateWs();
+    }
+
+    function wsProto() {
+      return location.protocol === "https:" ? "wss:" : "ws:";
+    }
+
+    function connectStateWs() {
+      closeStateWs();
+      clearTimeout(stateWsRetry);
+      const url = `${wsProto()}//${location.host}/ws/state`;
+      try {
+        stateWs = new WebSocket(url);
+      } catch {
+        return;
+      }
+      stateWs.onopen = () => {
+        updateHeaderSub();
+      };
+      stateWs.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "state" && msg.data) {
+            stateData = msg.data;
+            renderAll();
+          }
+        } catch {}
+      };
+      stateWs.onclose = () => {
+        setConnDot("warn", "Reconnecting…");
+        stateWsRetry = setTimeout(connectStateWs, 2500);
+      };
+      stateWs.onerror = () => {
+        try { stateWs.close(); } catch {}
+      };
+    }
+
+    function closeStateWs() {
+      clearTimeout(stateWsRetry);
+      if (stateWs) {
+        stateWs.onclose = null;
+        try { stateWs.close(); } catch {}
+        stateWs = null;
+      }
+    }
+
+    async function refreshState(manual) {
+      try {
+        const r = await api("/api/state");
+        if (r.ok) {
+          stateData = r.data;
+          renderAll();
+          if (manual) showToast("Refreshed");
+        }
+      } catch {}
+    }
+
+    // ---------- Tabs ----------
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab-pane").forEach((p) => {
+        p.classList.toggle("active", p.id === `tab-${tab}`);
+      });
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === tab);
+      });
+
+      if (tab === "tester") {
+        ensureTesterConnected();
+      } else {
+        closeTesterWs();
+      }
+    }
+
+    // ---------- Renderers ----------
+
+    function updateHeaderSub() {
+      const count = stateData?.controllers?.length || 0;
+      const host = appInfo.hostname || location.hostname;
+      const txt = count === 0
+        ? `${host} · No controllers`
+        : `${host} · ${count} connected`;
+      setConnDot("ok", txt);
+    }
+
+    function renderAll() {
+      if (!stateData) return;
+      updateHeaderSub();
+      renderControllers();
+      renderSavedControllers();
+      renderEvents();
+      renderTesterSelector();
+      renderSettings();
+    }
+
+    function batteryVisual(ctrl, settings) {
+      const pct = ctrl.battery_percent;
+      if (ctrl.is_charging) {
+        return { cls: "bat-chg", color: "var(--accent)", text: `⚡ ${pct ?? "N/A"}%` };
+      }
+      if (pct == null) {
+        return { cls: "", color: "var(--muted)", text: "N/A" };
+      }
+      if (pct <= settings.critical_battery_warning) {
+        return { cls: "bat-crit", color: "var(--red)", text: `🪫 ${pct}%` };
+      }
+      if (pct <= settings.low_battery_warning) {
+        return { cls: "bat-low", color: "var(--amber)", text: `🪫 ${pct}%` };
+      }
+      return { cls: "bat-ok", color: "var(--green)", text: `🔋 ${pct}%` };
+    }
+
+    function renderSparkline(history, color) {
+      if (!history || history.length < 2) return "";
+      const w = 130, h = 24, pad = 2;
+      const pts = history.map((pt, idx) => {
+        const x = pad + (idx / (history.length - 1)) * (w - pad * 2);
+        const y = h - pad - (Math.max(0, Math.min(100, pt.pct)) / 100) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      const first = history[0].pct;
+      const last = history[history.length - 1].pct;
+      const delta = last - first;
+      const deltaText = delta === 0 ? "steady" : (delta > 0 ? `+${delta}%` : `${delta}%`);
+      return `
+        <div class="spark-wrap">
+          <span class="spark-label">Battery trend (${deltaText})</span>
+          <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="overflow:visible">
+            <polyline fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+          </svg>
+        </div>
+      `;
+    }
+
+    function renderControllers() {
+      const ctrls = stateData.controllers || [];
+      const settings = stateData.settings || {};
+      const list = document.getElementById("controllersList");
+      const qbar = document.getElementById("quickBar");
+      const topSwap = document.getElementById("topSwapBtn");
+
+      const canSwap = ctrls.length >= 2;
+      qbar.style.display = canSwap ? "grid" : "none";
+      topSwap.style.display = canSwap ? "" : "none";
+
+      if (ctrls.length === 0) {
+        list.innerHTML = `
+          <div class="card empty-card">
+            <div class="big-ico">🎮</div>
+            <h3>No Controllers Connected</h3>
+            <p>Press the PS / Home button on your DualSense or DualShock 4, or plug it in via USB. It will appear here instantly.</p>
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = ctrls.map((c) => {
+        const bat = batteryVisual(c, settings);
+        const slotCls = c.slot === 1 ? "slot-p1" : "slot-p2";
+        const pctWidth = c.battery_percent != null ? Math.max(4, Math.min(100, c.battery_percent)) : 0;
+
+        let idleLabel = "Active";
+        let idleSubBar = "";
+        if (!c.is_bluetooth) {
+          idleLabel = "USB (no auto-off)";
+        } else if (!settings.idle_auto_off_enabled) {
+          idleLabel = `${fmtDuration(c.idle_seconds)} (off)`;
+        } else {
+          const rem = Math.max(0, c.idle_timeout_seconds - c.idle_seconds);
+          const pctIdle = Math.min(100, (c.idle_seconds / Math.max(1, c.idle_timeout_seconds)) * 100);
+          idleLabel = c.idle_seconds < 15 ? "Active now" : `Off in ${fmtDuration(rem)}`;
+          idleSubBar = `<div class="meter-bar" style="height:4px;margin-top:4px"><div class="meter-fill" style="width:${pctIdle.toFixed(0)}%;background:${pctIdle > 75 ? 'var(--amber)' : 'var(--accent)'}"></div></div>`;
+        }
+
+        const safeId = esc(c.id);
+        const safeMac = esc(c.mac);
+        const safeName = esc(c.name);
+        const safeIcon = esc(c.icon);
+
+        return `
+          <div class="card">
+            <div class="ctrl-head">
+              <div class="ctrl-identity">
+                <div class="ctrl-emoji">${safeIcon}</div>
+                <div style="min-width:0">
+                  <div class="ctrl-name">
+                    <span class="badge ${slotCls}">P${c.slot}</span>
+                    <span>${safeName}</span>
+                  </div>
+                  <div class="ctrl-sub">${esc(c.connection)} · ${esc(c.js_dev)}${c.mac ? " · " + safeMac : ""}</div>
+                </div>
+              </div>
+              <span class="badge ${bat.cls}">${bat.text}</span>
+            </div>
+
+            ${c.battery_percent != null ? `
+              <div class="meter-bar">
+                <div class="meter-fill" style="width:${pctWidth}%;background:${bat.color}"></div>
+              </div>
+            ` : ""}
+
+            ${renderSparkline(c.battery_history, bat.color)}
+
+            <div class="stats-grid">
+              <div class="stat-box">
+                <span class="stat-label">Session</span>
+                <span class="stat-val">${fmtDuration(c.session_seconds)}</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Idle Auto-Off</span>
+                <span class="stat-val">${idleLabel}</span>
+                ${idleSubBar}
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Charge</span>
+                <span class="stat-val">${esc(c.battery_status || "Unknown")}</span>
+              </div>
+            </div>
+
+            <div class="ctrl-actions">
+              <button class="pill-btn amber" onclick="rumbleController('${safeId}', 'ping')">📳 Ping</button>
+              <button class="pill-btn purple" onclick="openTesterFor('${safeId}')">🕹️ Test</button>
+              ${ctrls.length >= 2 && c.slot > 1 && c.can_reorder ? `
+                <button class="pill-btn blue" onclick="makeP1('${safeId}')">⬆️ Make P1</button>
+              ` : ""}
+              ${c.mac ? `
+                <button class="pill-btn" onclick="openProfileModal('${safeMac}', '${safeName}', '${safeIcon}')" title="Rename">✏️</button>
+              ` : ""}
+              ${c.is_bluetooth && c.mac ? `
+                <button class="pill-btn danger" onclick="powerOff('${safeId}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg> Off</button>
+              ` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderSavedControllers() {
+      const saved = stateData.saved_controllers || [];
+      const offline = saved.filter((s) => !s.connected);
+      const sec = document.getElementById("savedSection");
+      const list = document.getElementById("savedList");
+      sec.style.display = "flex";
+
+      if (offline.length === 0) {
+        list.innerHTML = `<div class="list-row"><span style="font-size:12.5px;color:var(--muted)">${
+          saved.length > 0 ? "All saved controllers are currently online." : "No saved controller profiles yet."
+        }</span></div>`;
+        return;
+      }
+
+      list.innerHTML = offline.map((s) => {
+        const lastInfo = s.last_seen_ts
+          ? `Last seen ${fmtClock(s.last_seen_ts)}${s.last_battery != null ? ` · ${s.last_battery}%` : ""}`
+          : "Offline";
+        return `
+          <div class="list-row">
+            <div class="list-left">
+              <span style="font-size:20px">${esc(s.icon)}</span>
+              <div style="min-width:0">
+                <div class="list-title">${esc(s.name)}</div>
+                <div class="list-sub">${esc(s.mac)} · ${lastInfo}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="pill-btn" style="padding:5px 8px" onclick="openProfileModal('${esc(s.mac)}','${esc(s.name)}','${esc(s.icon)}')">✏️</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderEvents() {
+      const events = stateData.recent_events || [];
+      const sec = document.getElementById("eventsSection");
+      const list = document.getElementById("eventsList");
+      document.getElementById("eventsCount").textContent = events.length;
+      if (events.length === 0) {
+        sec.style.display = "none";
+        return;
+      }
+      sec.style.display = "flex";
+      list.innerHTML = events.slice(0, 8).map((ev) => `
+        <div class="event-row">
+          <div>
+            <strong>${esc(ev.title)}</strong>
+            ${ev.detail ? `<span style="color:var(--muted)"> — ${esc(ev.detail)}</span>` : ""}
+          </div>
+          <span class="event-time">${fmtClock(ev.ts)}</span>
+        </div>
+      `).join("");
+    }
+
+    // ---------- Controller Actions ----------
+
+    async function swapSlots() {
+      showToast("Swapping P1 ↔ P2…");
+      try {
+        const r = await api("/api/controllers/swap", { method: "POST" });
+        showToast(r.data.message || (r.ok ? "Swapped!" : "Swap failed"), r.ok ? "ok" : "err");
+      } catch {}
+    }
+
+    async function makeP1(id) {
+      showToast("Moving to P1…");
+      try {
+        const r = await api("/api/controllers/make-p1", {
+          method: "POST",
+          body: JSON.stringify({ id }),
+        });
+        showToast(r.data.message || (r.ok ? "Updated!" : "Reorder failed"), r.ok ? "ok" : "err");
+      } catch {}
+    }
+
+    async function powerOff(id) {
+      const label = id === "all" ? "all Bluetooth controllers" : "this controller";
+      if (id === "all" && !confirm(`Turn off ${label}?`)) return;
+      try {
+        const r = await api("/api/controllers/off", {
+          method: "POST",
+          body: JSON.stringify({ id }),
+        });
+        showToast(r.data.message || (r.ok ? "Powered off" : "Failed"), r.ok ? "ok" : "err");
+      } catch {}
+    }
+
+    async function rumbleController(id, pattern = "ping") {
+      try {
+        const r = await api("/api/controllers/rumble", {
+          method: "POST",
+          body: JSON.stringify({ id, pattern }),
+        });
+        showToast(r.data.message || (r.ok ? "Pinged!" : "Rumble unavailable"), r.ok ? "ok" : "err");
+      } catch {}
+    }
+
+    // ---------- Live Gamepad Tester ----------
+
+    function openTesterFor(id) {
+      testerCtrlId = id;
+      switchTab("tester");
+      renderTesterSelector();
+      connectTesterWs(id);
+    }
+
+    function renderTesterSelector() {
+      const ctrls = stateData?.controllers || [];
+      const sel = document.getElementById("testerSelector");
+      const ctrlsRow = document.getElementById("testerControls");
+      const empty = document.getElementById("testerEmpty");
+      const active = document.getElementById("testerActive");
+
+      if (ctrls.length === 0) {
+        sel.innerHTML = `<span style="font-size:12.5px;color:var(--muted)">Waiting for a connected gamepad…</span>`;
+        ctrlsRow.style.display = "none";
+        empty.style.display = "flex";
+        active.style.display = "none";
+        testerCtrlId = null;
+        closeTesterWs();
+        return;
+      }
+
+      if (!testerCtrlId || !ctrls.some((c) => c.id === testerCtrlId)) {
+        testerCtrlId = ctrls[0].id;
+        if (activeTab === "tester") {
+          connectTesterWs(testerCtrlId);
+        }
+      }
+
+      sel.innerHTML = ctrls.map((c) => {
+        const isSel = c.id === testerCtrlId;
+        return `
+          <button class="pill-btn ${isSel ? "primary" : ""}" onclick="selectTesterCtrl('${esc(c.id)}')">
+            ${esc(c.icon)} P${c.slot} · ${esc(c.name)}
+          </button>
+        `;
+      }).join("");
+
+      ctrlsRow.style.display = "flex";
+      empty.style.display = "none";
+      active.style.display = "flex";
+    }
+
+    function selectTesterCtrl(id) {
+      testerCtrlId = id;
+      resetTesterPeaks();
+      renderTesterSelector();
+      connectTesterWs(id);
+    }
+
+    function ensureTesterConnected() {
+      renderTesterSelector();
+      if (testerCtrlId && (!testerWs || testerWs.readyState > 1)) {
+        connectTesterWs(testerCtrlId);
+      }
+    }
+
+    function resetTesterPeaks() {
+      lsPeaks.fill(0);
+      rsPeaks.fill(0);
+      document.getElementById("lsPoly").setAttribute("points", "");
+      document.getElementById("rsPoly").setAttribute("points", "");
+      document.getElementById("lsErr").textContent = "--";
+      document.getElementById("rsErr").textContent = "--";
+    }
+
+    function pingSelectedTester(pattern) {
+      if (testerCtrlId) rumbleController(testerCtrlId, pattern);
+    }
+
+    function closeTesterWs() {
+      if (testerWs) {
+        testerWs.onclose = null;
+        try { testerWs.close(); } catch {}
+        testerWs = null;
+      }
+      document.getElementById("testerHzBadge").textContent = "0 Hz";
+    }
+
+    function connectTesterWs(id) {
+      closeTesterWs();
+      resetTesterPeaks();
+      const url = `${wsProto()}//${location.host}/ws/tester?id=${encodeURIComponent(id)}`;
+      try {
+        testerWs = new WebSocket(url);
+      } catch {
+        return;
+      }
+      testerWs.onmessage = (ev) => {
+        try {
+          const frame = JSON.parse(ev.data);
+          if (frame.type === "input") {
+            applyTesterFrame(frame);
+          } else if (frame.type === "disconnected") {
+            showToast(frame.message || "Controller disconnected", "err");
+            closeTesterWs();
+          } else if (frame.type === "error") {
+            showToast(frame.message || "Tester error", "err");
+          }
+        } catch {}
+      };
+      testerWs.onclose = () => {
+        document.getElementById("testerHzBadge").textContent = "0 Hz";
+      };
+    }
+
+    function updateStickUi(prefix, x, y, peaks) {
+      const r = 95;
+      const px = (x * r).toFixed(1);
+      const py = (y * r).toFixed(1);
+      document.getElementById(`${prefix}Dot`).setAttribute("cx", px);
+      document.getElementById(`${prefix}Dot`).setAttribute("cy", py);
+      document.getElementById(`${prefix}Line`).setAttribute("x2", px);
+      document.getElementById(`${prefix}Line`).setAttribute("y2", py);
+
+      const mag = Math.hypot(x, y);
+      const magPct = Math.min(141, mag * 100);
+      document.getElementById(`${prefix}X`).textContent = x.toFixed(3);
+      document.getElementById(`${prefix}Y`).textContent = y.toFixed(3);
+      document.getElementById(`${prefix}Mag`).textContent = `${magPct.toFixed(0)}%`;
+
+      // Drift readout when near rest (or live deviation)
+      const driftBadge = document.getElementById(`${prefix}DriftBadge`);
+      const driftPct = mag * 100;
+      if (mag < 0.35) {
+        driftBadge.textContent = `Drift ${driftPct.toFixed(1)}%`;
+        driftBadge.className = `badge ${driftPct <= 5 ? "bat-ok" : driftPct <= 10 ? "bat-low" : "bat-crit"}`;
+      } else {
+        driftBadge.textContent = `Active ${magPct.toFixed(0)}%`;
+        driftBadge.className = "badge bat-chg";
+      }
+
+      // Circularity peak tracking
+      if (mag > 0.35) {
+        let angle = Math.atan2(y, x);
+        if (angle < 0) angle += Math.PI * 2;
+        const idx = Math.floor((angle / (Math.PI * 2)) * SECTORS) % SECTORS;
+        if (mag > peaks[idx]) {
+          peaks[idx] = Math.min(1.42, mag);
+          const polyPts = [];
+          let sumErr = 0, count = 0;
+          for (let i = 0; i < SECTORS; i++) {
+            const a = ((i + 0.5) / SECTORS) * Math.PI * 2;
+            const pr = Math.min(1.05, peaks[i]) * r;
+            polyPts.push(`${(Math.cos(a) * pr).toFixed(1)},${(Math.sin(a) * pr).toFixed(1)}`);
+            if (peaks[i] > 0.5) {
+              sumErr += Math.abs(peaks[i] - 1.0);
+              count++;
+            }
+          }
+          document.getElementById(`${prefix}Poly`).setAttribute("points", polyPts.join(" "));
+          if (count >= 4) {
+            document.getElementById(`${prefix}Err`).textContent = `${((sumErr / count) * 100).toFixed(1)}%`;
+          }
+        }
+      }
+    }
+
+    function applyTesterFrame(f) {
+      document.getElementById("testerHzBadge").textContent = `${f.hz || 0} Hz`;
+      updateStickUi("ls", f.lx || 0, f.ly || 0, lsPeaks);
+      updateStickUi("rs", f.rx || 0, f.ry || 0, rsPeaks);
+
+      const l2p = Math.round((f.l2 || 0) * 100);
+      const r2p = Math.round((f.r2 || 0) * 100);
+      document.getElementById("l2Val").textContent = `${l2p}%`;
+      document.getElementById("l2Bar").style.width = `${l2p}%`;
+      document.getElementById("r2Val").textContent = `${r2p}%`;
+      document.getElementById("r2Bar").style.width = `${r2p}%`;
+
+      const pressed = new Set(f.buttons || []);
+      if (f.hat_y < 0) pressed.add("dpad_up");
+      if (f.hat_y > 0) pressed.add("dpad_down");
+      if (f.hat_x < 0) pressed.add("dpad_left");
+      if (f.hat_x > 0) pressed.add("dpad_right");
+
+      document.querySelectorAll("#btnMatrix .gbtn").forEach((el) => {
+        el.classList.toggle("pressed", pressed.has(el.dataset.btn));
+      });
+    }
+
+    // ---------- Settings & Profiles ----------
+
+    function renderSettings() {
+      const s = stateData.settings || {};
+      const activeEl = document.activeElement;
+      document.getElementById("setIdleEnabled").checked = !!s.idle_auto_off_enabled;
+      if (activeEl !== document.getElementById("setIdleMins")) {
+        document.getElementById("setIdleMins").value = s.idle_timeout_minutes ?? 15;
+      }
+      document.getElementById("setNotify").checked = !!s.notifications;
+      document.getElementById("setBtConn").checked = !!s.ensure_bt_connectable;
+      if (activeEl !== document.getElementById("setLowBat")) {
+        document.getElementById("setLowBat").value = s.low_battery_warning ?? 25;
+      }
+      if (activeEl !== document.getElementById("setCritBat")) {
+        document.getElementById("setCritBat").value = s.critical_battery_warning ?? 10;
+      }
+
+      document.querySelectorAll("#idlePresets .chip").forEach((ch) => {
+        const mins = parseInt(ch.textContent, 10);
+        ch.classList.toggle("active", mins === s.idle_timeout_minutes);
+      });
+
+      const saved = stateData.saved_controllers || [];
+      const plist = document.getElementById("settingsProfilesList");
+      if (saved.length === 0) {
+        plist.innerHTML = `<div style="font-size:12.5px;color:var(--muted)">No saved profiles. Add one to assign friendly names and icons.</div>`;
+      } else {
+        plist.innerHTML = saved.map((p) => `
+          <div class="list-row">
+            <div class="list-left">
+              <span style="font-size:19px">${esc(p.icon)}</span>
+              <div style="min-width:0">
+                <div class="list-title">${esc(p.name)} ${p.connected ? '<span class="badge bat-ok" style="margin-left:4px">Online</span>' : ''}</div>
+                <div class="list-sub">${esc(p.mac)}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="pill-btn" style="padding:5px 8px" onclick="openProfileModal('${esc(p.mac)}','${esc(p.name)}','${esc(p.icon)}')">✏️</button>
+              <button class="pill-btn danger" style="padding:5px 8px" onclick="deleteProfile('${esc(p.mac)}')">🗑️</button>
+            </div>
+          </div>
+        `).join("");
+      }
+    }
+
+    function renderServerInfo() {
+      const box = document.getElementById("serverInfoBox");
+      const scheme = appInfo.tls ? "https" : "http";
+      const ip = appInfo.lan_ip || location.hostname;
+      const port = appInfo.port || 8006;
+      box.innerHTML = `
+        Host: <strong style="color:var(--text)">${esc(appInfo.hostname || "localhost")}</strong><br/>
+        LAN URL: <strong style="color:var(--text)">${scheme}://${esc(ip)}:${port}</strong><br/>
+        Version: <strong style="color:var(--text)">v${esc(appInfo.version || "2.1.0")}</strong> · TLS: ${appInfo.tls ? "TLS 1.3" : "HTTP"} · PIN: ${appInfo.require_pin ? "Enabled" : "Off"}
+      `;
+    }
+
+    function setIdlePreset(mins) {
+      document.getElementById("setIdleMins").value = mins;
+      saveSettingsFromUi();
+    }
+
+    async function saveSettingsFromUi() {
+      const payload = {
+        idle_auto_off_enabled: document.getElementById("setIdleEnabled").checked,
+        idle_timeout_minutes: parseInt(document.getElementById("setIdleMins").value, 10) || 15,
+        notifications: document.getElementById("setNotify").checked,
+        ensure_bt_connectable: document.getElementById("setBtConn").checked,
+        low_battery_warning: parseInt(document.getElementById("setLowBat").value, 10) || 25,
+        critical_battery_warning: parseInt(document.getElementById("setCritBat").value, 10) || 10,
+      };
+      try {
+        const r = await api("/api/settings", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        showToast(r.data.message || (r.ok ? "Settings saved" : "Error saving"), r.ok ? "ok" : "err");
+      } catch {}
+    }
+
+    function initEmojiPicker() {
+      const box = document.getElementById("emojiPicker");
+      box.innerHTML = EMOJIS.map((em) =>
+        `<button type="button" class="chip" onclick="document.getElementById('profIcon').value='${em}'">${em}</button>`
+      ).join("");
+    }
+
+    function openProfileModal(mac = "", name = "", icon = "🎮") {
+      document.getElementById("profMac").value = mac;
+      document.getElementById("profName").value = name;
+      document.getElementById("profIcon").value = icon || "🎮";
+      document.getElementById("profileModal").classList.add("show");
+      setTimeout(() => document.getElementById(mac ? "profName" : "profMac").focus(), 40);
+    }
+
+    function closeProfileModal() {
+      document.getElementById("profileModal").classList.remove("show");
+    }
+
+    async function saveProfileModal() {
+      const mac = document.getElementById("profMac").value.trim().toUpperCase();
+      const name = document.getElementById("profName").value.trim();
+      const icon = document.getElementById("profIcon").value.trim() || "🎮";
+      try {
+        const r = await api("/api/controllers/profile", {
+          method: "POST",
+          body: JSON.stringify({ mac, name, icon }),
+        });
+        if (r.ok) {
+          closeProfileModal();
+          showToast(r.data.message || "Profile saved");
+        } else {
+          showToast(r.data.message || "Invalid profile", "err");
+        }
+      } catch {}
+    }
+
+    async function deleteProfile(mac) {
+      if (!confirm(`Remove saved profile for ${mac}?`)) return;
+      try {
+        const r = await api(`/api/controllers/profile/${encodeURIComponent(mac)}`, {
+          method: "DELETE",
+        });
+        showToast(r.data.message || (r.ok ? "Removed" : "Failed"), r.ok ? "ok" : "err");
+      } catch {}
+    }
+
+    boot();
+  </script>
+</body>
+</html>
