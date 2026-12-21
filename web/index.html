@@ -212,9 +212,9 @@
     /* Bottom Navigation */
     .bottom-nav {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      padding: 8px 12px max(10px, env(safe-area-inset-bottom));
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      padding: 8px 10px max(10px, env(safe-area-inset-bottom));
       background: rgba(11, 14, 20, 0.96);
       backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
@@ -847,6 +847,292 @@
 
     .toast.ok { border-color: rgba(34, 197, 94, 0.5); }
     .toast.err { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+
+    /* Fullscreen Virtual Gamepad Overlay */
+    .vpad-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: radial-gradient(circle at 50% 30%, #151c2a 0%, #090c12 75%);
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+    }
+
+    .vpad-overlay.show {
+      display: flex;
+    }
+
+    .vpad-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .vpad-shoulders {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .vpad-sh-btn {
+      min-width: 72px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(28, 35, 49, 0.92);
+      border: 1.5px solid #33415a;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      transition: transform 0.05s, background 0.05s, border-color 0.05s;
+    }
+
+    .vpad-sh-btn.trig {
+      min-width: 82px;
+      background: rgba(35, 44, 61, 0.95);
+    }
+
+    .vpad-sh-btn.active {
+      background: var(--accent);
+      border-color: #93c5fd;
+      color: #fff;
+      transform: scale(0.95);
+      box-shadow: 0 0 16px rgba(59, 142, 255, 0.55);
+    }
+
+    .vpad-hud {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .vpad-sys-btn {
+      background: rgba(20, 25, 35, 0.92);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      touch-action: none;
+    }
+
+    .vpad-sys-btn.active {
+      background: var(--accent);
+      border-color: #93c5fd;
+      color: #fff;
+    }
+
+    .vpad-sys-btn.exit {
+      background: var(--red-soft);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+
+    .vpad-body {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 4px;
+      min-height: 0;
+    }
+
+    .vpad-cluster {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .vpad-cluster.right {
+      flex-direction: row-reverse;
+    }
+
+    /* 8-Way D-Pad */
+    .dpad-pad {
+      position: relative;
+      width: 146px;
+      height: 146px;
+      border-radius: 50%;
+      background: rgba(20, 25, 35, 0.65);
+      border: 1.5px solid #263042;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+
+    .dpad-arm {
+      position: absolute;
+      background: #1c2331;
+      border: 1px solid #33415a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 800;
+      pointer-events: none;
+    }
+
+    .dpad-up { left: 51px; top: 10px; width: 44px; height: 48px; border-radius: 10px 10px 4px 4px; }
+    .dpad-down { left: 51px; bottom: 10px; width: 44px; height: 48px; border-radius: 4px 4px 10px 10px; }
+    .dpad-left { top: 51px; left: 10px; width: 48px; height: 44px; border-radius: 10px 4px 4px 10px; }
+    .dpad-right { top: 51px; right: 10px; width: 48px; height: 44px; border-radius: 4px 10px 10px 4px; }
+    .dpad-center { left: 53px; top: 53px; width: 40px; height: 40px; border-radius: 50%; background: #161c28; border: 1px solid #2a364c; pointer-events: none; position: absolute; }
+
+    .dpad-arm.active {
+      background: var(--accent);
+      border-color: #93c5fd;
+      color: #fff;
+      box-shadow: 0 0 14px rgba(59, 142, 255, 0.6);
+    }
+
+    /* Analog Stick */
+    .stick-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .vstick-zone {
+      position: relative;
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #141a26 0%, #0e131c 100%);
+      border: 2px solid #2d3b54;
+      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.65);
+      touch-action: none;
+    }
+
+    .vstick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 56px;
+      height: 56px;
+      margin-left: -28px;
+      margin-top: -28px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #4b5d7a, #1d2636);
+      border: 2px solid #60779c;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .vstick-zone.active {
+      border-color: var(--accent);
+    }
+
+    .vstick-zone.active .vstick-knob {
+      border-color: #93c5fd;
+      background: radial-gradient(circle at 35% 30%, #60a5fa, #1d4ed8);
+    }
+
+    .vpad-l3r3 {
+      padding: 4px 14px;
+      border-radius: 999px;
+      background: rgba(28, 35, 49, 0.9);
+      border: 1px solid #33415a;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      touch-action: none;
+    }
+
+    .vpad-l3r3.active {
+      background: var(--accent);
+      border-color: #93c5fd;
+      color: #fff;
+    }
+
+    /* Face Button Diamond */
+    .face-diamond {
+      position: relative;
+      width: 158px;
+      height: 158px;
+      flex-shrink: 0;
+    }
+
+    .face-btn {
+      position: absolute;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: rgba(24, 31, 44, 0.96);
+      border: 2px solid #384863;
+      color: var(--text);
+      font-size: 20px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.45);
+      transition: transform 0.05s, background 0.05s, box-shadow 0.05s;
+    }
+
+    .face-north { left: 52px; top: 0; border-color: rgba(34, 197, 94, 0.65); color: #86efac; }
+    .face-east  { right: 0; top: 52px; border-color: rgba(239, 68, 68, 0.65); color: #fca5a5; }
+    .face-south { left: 52px; bottom: 0; border-color: rgba(59, 142, 255, 0.7); color: #93c5fd; }
+    .face-west  { left: 0; top: 52px; border-color: rgba(236, 72, 153, 0.65); color: #f9a8d4; }
+
+    .face-btn.active {
+      transform: scale(0.92);
+      color: #fff;
+    }
+    .face-north.active { background: #16a34a; border-color: #86efac; box-shadow: 0 0 18px rgba(34, 197, 94, 0.65); }
+    .face-east.active  { background: #dc2626; border-color: #fca5a5; box-shadow: 0 0 18px rgba(239, 68, 68, 0.65); }
+    .face-south.active { background: #2563eb; border-color: #93c5fd; box-shadow: 0 0 18px rgba(59, 142, 255, 0.7); }
+    .face-west.active  { background: #db2777; border-color: #f9a8d4; box-shadow: 0 0 18px rgba(236, 72, 153, 0.65); }
+
+    @media (max-width: 720px) {
+      .vpad-cluster { gap: 10px; }
+      .dpad-pad { width: 128px; height: 128px; }
+      .dpad-up { left: 44px; width: 40px; height: 42px; }
+      .dpad-down { left: 44px; width: 40px; height: 42px; }
+      .dpad-left { top: 44px; width: 42px; height: 40px; }
+      .dpad-right { top: 44px; width: 42px; height: 40px; }
+      .dpad-center { left: 46px; top: 46px; width: 36px; height: 36px; }
+      .vstick-zone { width: 108px; height: 108px; }
+      .vstick-knob { width: 48px; height: 48px; margin-left: -24px; margin-top: -24px; }
+      .face-diamond { width: 138px; height: 138px; }
+      .face-btn { width: 46px; height: 46px; font-size: 18px; }
+      .face-north { left: 46px; }
+      .face-east { top: 46px; }
+      .face-south { left: 46px; }
+      .face-west { top: 46px; }
+      .vpad-sh-btn { min-width: 58px; height: 38px; font-size: 13px; }
+      .vpad-sh-btn.trig { min-width: 64px; }
+    }
+
+    @media (orientation: portrait) {
+      .vpad-body {
+        flex-direction: column;
+        justify-content: space-evenly;
+      }
+      .vpad-cluster, .vpad-cluster.right {
+        width: 100%;
+        justify-content: space-around;
+        flex-direction: row;
+      }
+    }
   </style>
 </head>
 <body>
@@ -898,7 +1184,55 @@
         </div>
       </section>
 
-      <!-- Tab 2: Live Gamepad Tester -->
+      <!-- Tab 2: Virtual Phone Gamepad -->
+      <section id="tab-vpad" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div style="font-weight:700;font-size:15px">Phone as Virtual Gamepad</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px">Creates a real Linux virtual Xbox 360 controller via /dev/uinput over low-latency WebSocket</div>
+            </div>
+            <span id="vpadCardBadge" class="badge">Offline</span>
+          </div>
+
+          <button class="pill-btn primary" style="padding:14px;font-size:15px;border-radius:12px" onclick="openVirtualPad()">
+            🎮 Launch Fullscreen Controller
+          </button>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Button Labels</div>
+              <div class="setting-desc">Switch between PlayStation (△ ○ ✕ □) and Xbox (Y B A X)</div>
+            </div>
+            <div class="chip-group">
+              <button id="lblPs" class="chip active" onclick="setVpadStyle('ps')">PS</button>
+              <button id="lblXbox" class="chip" onclick="setVpadStyle('xbox')">Xbox</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Haptic Touch Feedback</div>
+              <div class="setting-desc">Short subtle phone vibration when pressing buttons</div>
+            </div>
+            <label class="switch">
+              <input id="vpadHaptics" type="checkbox" checked onchange="setVpadHaptics(this.checked)" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title" style="margin:0">Tips</div>
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.55">
+            • Works immediately in Steam, Moonlight, RetroArch, Proton, and native Linux games.<br/>
+            • Supports <strong>multi-touch</strong> (both sticks + triggers + buttons simultaneously) and up to <strong>4 phones</strong> at once.<br/>
+            • Automatically disconnects and cleans up the virtual device when you tap Exit or close the tab.
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Live Gamepad Tester -->
       <section id="tab-tester" class="tab-pane">
         <div class="card">
           <div class="card-header">
@@ -1098,6 +1432,10 @@
         <span class="nav-ico">🎮</span>
         <span>Controllers</span>
       </button>
+      <button class="nav-btn" data-tab="vpad" onclick="switchTab('vpad')">
+        <span class="nav-ico">📱</span>
+        <span>Virtual Pad</span>
+      </button>
       <button class="nav-btn" data-tab="tester" onclick="switchTab('tester')">
         <span class="nav-ico">🕹️</span>
         <span>Tester</span>
@@ -1107,6 +1445,64 @@
         <span>Settings</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Fullscreen Multi-Touch Virtual Gamepad Overlay -->
+  <div id="vpadOverlay" class="vpad-overlay">
+    <div class="vpad-top">
+      <div class="vpad-shoulders">
+        <div class="vpad-sh-btn trig" data-vtrig="l">L2</div>
+        <div class="vpad-sh-btn" data-vbtn="l1">L1</div>
+      </div>
+
+      <div class="vpad-hud">
+        <span id="vpadHudBadge" class="badge"><span id="vpadDot" class="dot warn" style="width:7px;height:7px"></span> <span id="vpadHudText">Connecting…</span></span>
+        <div class="vpad-sys-btn" data-vbtn="select" id="vpadBtnSelect">Share</div>
+        <div class="vpad-sys-btn" data-vbtn="mode" id="vpadBtnMode">PS</div>
+        <div class="vpad-sys-btn" data-vbtn="start" id="vpadBtnStart">Options</div>
+        <button class="vpad-sys-btn exit" onclick="closeVirtualPad()">✕ Exit</button>
+      </div>
+
+      <div class="vpad-shoulders">
+        <div class="vpad-sh-btn" data-vbtn="r1">R1</div>
+        <div class="vpad-sh-btn trig" data-vtrig="r">R2</div>
+      </div>
+    </div>
+
+    <div class="vpad-body">
+      <!-- Left Cluster: D-Pad + Left Stick -->
+      <div class="vpad-cluster left">
+        <div class="dpad-pad" id="vpadDpad">
+          <div class="dpad-arm dpad-up" id="dpadUp">▲</div>
+          <div class="dpad-arm dpad-down" id="dpadDown">▼</div>
+          <div class="dpad-arm dpad-left" id="dpadLeft">◀</div>
+          <div class="dpad-arm dpad-right" id="dpadRight">▶</div>
+          <div class="dpad-center"></div>
+        </div>
+        <div class="stick-wrap">
+          <div class="vstick-zone" id="vpadStickL" data-vstick="l">
+            <div class="vstick-knob" id="vpadKnobL"></div>
+          </div>
+          <div class="vpad-l3r3" data-vbtn="l3">L3</div>
+        </div>
+      </div>
+
+      <!-- Right Cluster: Face Diamond + Right Stick -->
+      <div class="vpad-cluster right">
+        <div class="face-diamond">
+          <div class="face-btn face-north" data-vbtn="north" id="vpadNorth">△</div>
+          <div class="face-btn face-east"  data-vbtn="east"  id="vpadEast">○</div>
+          <div class="face-btn face-south" data-vbtn="south" id="vpadSouth">✕</div>
+          <div class="face-btn face-west"  data-vbtn="west"  id="vpadWest">□</div>
+        </div>
+        <div class="stick-wrap">
+          <div class="vstick-zone" id="vpadStickR" data-vstick="r">
+            <div class="vstick-knob" id="vpadKnobR"></div>
+          </div>
+          <div class="vpad-l3r3" data-vbtn="r3">R3</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- PIN Pairing Overlay -->
@@ -1264,6 +1660,7 @@
       await api("/api/logout", { method: "POST" }).catch(() => {});
       closeStateWs();
       closeTesterWs();
+      closeVirtualPad();
       showPinOverlay(true);
     }
 
@@ -1277,6 +1674,7 @@
 
     async function boot() {
       initEmojiPicker();
+      initVirtualPad();
       try {
         const r = await fetch("/api/info", { credentials: "same-origin" });
         appInfo = await r.json();
@@ -1956,6 +2354,389 @@
         });
         showToast(r.data.message || (r.ok ? "Removed" : "Failed"), r.ok ? "ok" : "err");
       } catch {}
+    }
+
+    // ---------- Virtual Phone Gamepad (/dev/uinput) ----------
+
+    let vpadWs = null;
+    let vpadPingTimer = null;
+    let vpadSlotLabel = "";
+    let vpadStyle = localStorage.getItem("uzigamepad_vpad_style") || "ps";
+    let vpadHapticsOn = localStorage.getItem("uzigamepad_vpad_haptics") !== "0";
+    const vpadBtnPointers = new Map(); // element -> Set<pointerId>
+    const vpadStickState = {
+      l: { pointerId: null, x: 0, y: 0, lastSent: 0 },
+      r: { pointerId: null, x: 0, y: 0, lastSent: 0 },
+    };
+    const vpadDpadState = { pointerId: null, x: 0, y: 0 };
+
+    function vibrateTap(ms = 12) {
+      if (vpadHapticsOn && navigator.vibrate) {
+        try { navigator.vibrate(ms); } catch {}
+      }
+    }
+
+    function setVpadStyle(style) {
+      vpadStyle = style === "xbox" ? "xbox" : "ps";
+      localStorage.setItem("uzigamepad_vpad_style", vpadStyle);
+      applyVpadLabels();
+    }
+
+    function setVpadHaptics(enabled) {
+      vpadHapticsOn = !!enabled;
+      localStorage.setItem("uzigamepad_vpad_haptics", vpadHapticsOn ? "1" : "0");
+      if (vpadHapticsOn) vibrateTap(15);
+    }
+
+    function applyVpadLabels() {
+      const isXbox = vpadStyle === "xbox";
+      document.getElementById("lblPs")?.classList.toggle("active", !isXbox);
+      document.getElementById("lblXbox")?.classList.toggle("active", isXbox);
+      document.getElementById("vpadNorth").textContent = isXbox ? "Y" : "△";
+      document.getElementById("vpadEast").textContent = isXbox ? "B" : "○";
+      document.getElementById("vpadSouth").textContent = isXbox ? "A" : "✕";
+      document.getElementById("vpadWest").textContent = isXbox ? "X" : "□";
+      document.getElementById("vpadBtnSelect").textContent = isXbox ? "Back" : "Share";
+      document.getElementById("vpadBtnMode").textContent = isXbox ? "Guide" : "PS";
+      document.getElementById("vpadBtnStart").textContent = isXbox ? "Start" : "Options";
+      document.querySelector('[data-vbtn="l1"]').textContent = isXbox ? "LB" : "L1";
+      document.querySelector('[data-vbtn="r1"]').textContent = isXbox ? "RB" : "R1";
+      document.querySelector('[data-vtrig="l"]').textContent = isXbox ? "LT" : "L2";
+      document.querySelector('[data-vtrig="r"]').textContent = isXbox ? "RT" : "R2";
+    }
+
+    function vpadSend(obj) {
+      if (vpadWs && vpadWs.readyState === WebSocket.OPEN) {
+        try { vpadWs.send(JSON.stringify(obj)); } catch {}
+      }
+    }
+
+    function setVpadStatus(kind, text) {
+      const dot = document.getElementById("vpadDot");
+      const hud = document.getElementById("vpadHudText");
+      const cardBadge = document.getElementById("vpadCardBadge");
+      if (dot) dot.className = `dot ${kind === "ok" ? "ok" : kind === "warn" ? "warn" : ""}`;
+      if (hud) hud.textContent = text;
+      if (cardBadge) {
+        cardBadge.textContent = text;
+        cardBadge.className = `badge ${kind === "ok" ? "bat-ok" : kind === "warn" ? "bat-low" : ""}`;
+      }
+    }
+
+    async function openVirtualPad() {
+      const ov = document.getElementById("vpadOverlay");
+      ov.classList.add("show");
+      connectVpadWs();
+
+      // Best-effort fullscreen + landscape orientation lock
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch {}
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock("landscape");
+        }
+      } catch {}
+    }
+
+    function closeVirtualPad() {
+      resetAllVpadInputs();
+      closeVpadWs();
+      const ov = document.getElementById("vpadOverlay");
+      if (ov) ov.classList.remove("show");
+      setVpadStatus("off", "Offline");
+      try {
+        if (screen.orientation && screen.orientation.unlock) {
+          screen.orientation.unlock();
+        }
+      } catch {}
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch {}
+    }
+
+    function connectVpadWs() {
+      closeVpadWs();
+      setVpadStatus("warn", "Connecting…");
+      const url = `${wsProto()}//${location.host}/ws/vpad`;
+      try {
+        vpadWs = new WebSocket(url);
+      } catch {
+        setVpadStatus("err", "Failed");
+        return;
+      }
+
+      vpadWs.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "ready") {
+            vpadSlotLabel = `Pad #${msg.slot}`;
+            setVpadStatus("ok", vpadSlotLabel);
+            vibrateTap(25);
+            vpadSend({ t: "ping", ts: Date.now() });
+            clearInterval(vpadPingTimer);
+            vpadPingTimer = setInterval(() => {
+              vpadSend({ t: "ping", ts: Date.now() });
+            }, 2500);
+          } else if (msg.type === "pong") {
+            const rtt = Math.max(1, Date.now() - (msg.ts || Date.now()));
+            setVpadStatus("ok", `${vpadSlotLabel || "Connected"} · ${rtt}ms`);
+          } else if (msg.type === "error") {
+            showToast(msg.message || "Virtual gamepad error", "err");
+            closeVirtualPad();
+          }
+        } catch {}
+      };
+
+      vpadWs.onclose = () => {
+        clearInterval(vpadPingTimer);
+        vpadPingTimer = null;
+        if (document.getElementById("vpadOverlay")?.classList.contains("show")) {
+          setVpadStatus("err", "Disconnected");
+        }
+      };
+
+      vpadWs.onerror = () => {
+        try { vpadWs.close(); } catch {}
+      };
+    }
+
+    function closeVpadWs() {
+      clearInterval(vpadPingTimer);
+      vpadPingTimer = null;
+      if (vpadWs) {
+        vpadWs.onclose = null;
+        try { vpadWs.close(); } catch {}
+        vpadWs = null;
+      }
+    }
+
+    function resetAllVpadInputs() {
+      for (const [el, set] of vpadBtnPointers.entries()) {
+        set.clear();
+        el.classList.remove("active");
+      }
+      for (const side of ["l", "r"]) {
+        vpadStickState[side].pointerId = null;
+        vpadStickState[side].x = 0;
+        vpadStickState[side].y = 0;
+        const zone = document.getElementById(side === "l" ? "vpadStickL" : "vpadStickR");
+        const knob = document.getElementById(side === "l" ? "vpadKnobL" : "vpadKnobR");
+        zone?.classList.remove("active");
+        if (knob) knob.style.transform = "translate3d(0,0,0)";
+      }
+      vpadDpadState.pointerId = null;
+      vpadDpadState.x = 0;
+      vpadDpadState.y = 0;
+      updateDpadVisual(0, 0);
+      vpadSend({ t: "reset" });
+    }
+
+    function updateDpadVisual(x, y) {
+      document.getElementById("dpadUp")?.classList.toggle("active", y < 0);
+      document.getElementById("dpadDown")?.classList.toggle("active", y > 0);
+      document.getElementById("dpadLeft")?.classList.toggle("active", x < 0);
+      document.getElementById("dpadRight")?.classList.toggle("active", x > 0);
+    }
+
+    function computeDpadFromEvent(el, e) {
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = (e.clientX - cx) / (rect.width / 2);
+      const dy = (e.clientY - cy) / (rect.height / 2);
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.22) return [0, 0];
+      const ang = Math.atan2(dy, dx); // -PI..PI
+      // 8-way sector snapping (each sector 45 deg)
+      const deg = (ang * 180) / Math.PI;
+      let hx = 0, hy = 0;
+      if (deg >= -67.5 && deg <= 67.5) hx = 1;
+      else if (deg >= 112.5 || deg <= -112.5) hx = -1;
+      if (deg >= 22.5 && deg <= 157.5) hy = 1;
+      else if (deg <= -22.5 && deg >= -157.5) hy = -1;
+      return [hx, hy];
+    }
+
+    function initVirtualPad() {
+      const hapEl = document.getElementById("vpadHaptics");
+      if (hapEl) hapEl.checked = vpadHapticsOn;
+      applyVpadLabels();
+
+      // Digital buttons (face, shoulders, L3/R3, select/mode/start)
+      document.querySelectorAll("#vpadOverlay [data-vbtn]").forEach((el) => {
+        const key = el.dataset.vbtn;
+        const set = new Set();
+        vpadBtnPointers.set(el, set);
+
+        const release = (pid) => {
+          if (!set.delete(pid)) return;
+          if (set.size === 0) {
+            el.classList.remove("active");
+            vpadSend({ t: "b", k: key, v: 0 });
+          }
+        };
+
+        el.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          try { el.setPointerCapture(e.pointerId); } catch {}
+          const wasEmpty = set.size === 0;
+          set.add(e.pointerId);
+          if (wasEmpty) {
+            el.classList.add("active");
+            vibrateTap(12);
+            vpadSend({ t: "b", k: key, v: 1 });
+          }
+        });
+        el.addEventListener("pointerup", (e) => { e.preventDefault(); release(e.pointerId); });
+        el.addEventListener("pointercancel", (e) => release(e.pointerId));
+        el.addEventListener("lostpointercapture", (e) => release(e.pointerId));
+      });
+
+      // Analog triggers (L2 / R2)
+      document.querySelectorAll("#vpadOverlay [data-vtrig]").forEach((el) => {
+        const side = el.dataset.vtrig;
+        const set = new Set();
+        vpadBtnPointers.set(el, set);
+
+        const release = (pid) => {
+          if (!set.delete(pid)) return;
+          if (set.size === 0) {
+            el.classList.remove("active");
+            vpadSend({ t: "tr", side, v: 0.0 });
+          }
+        };
+
+        el.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          try { el.setPointerCapture(e.pointerId); } catch {}
+          const wasEmpty = set.size === 0;
+          set.add(e.pointerId);
+          if (wasEmpty) {
+            el.classList.add("active");
+            vibrateTap(14);
+            vpadSend({ t: "tr", side, v: 1.0 });
+          }
+        });
+        el.addEventListener("pointerup", (e) => { e.preventDefault(); release(e.pointerId); });
+        el.addEventListener("pointercancel", (e) => release(e.pointerId));
+        el.addEventListener("lostpointercapture", (e) => release(e.pointerId));
+      });
+
+      // 8-Way Sliding D-Pad
+      const dpad = document.getElementById("vpadDpad");
+      if (dpad) {
+        const applyDpad = (e) => {
+          const [hx, hy] = computeDpadFromEvent(dpad, e);
+          if (hx !== vpadDpadState.x || hy !== vpadDpadState.y) {
+            if (hx !== 0 || hy !== 0) vibrateTap(8);
+            vpadDpadState.x = hx;
+            vpadDpadState.y = hy;
+            updateDpadVisual(hx, hy);
+            vpadSend({ t: "h", x: hx, y: hy });
+          }
+        };
+        const releaseDpad = (pid) => {
+          if (vpadDpadState.pointerId !== pid) return;
+          vpadDpadState.pointerId = null;
+          if (vpadDpadState.x !== 0 || vpadDpadState.y !== 0) {
+            vpadDpadState.x = 0;
+            vpadDpadState.y = 0;
+            updateDpadVisual(0, 0);
+            vpadSend({ t: "h", x: 0, y: 0 });
+          }
+        };
+        dpad.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          if (vpadDpadState.pointerId !== null) return;
+          vpadDpadState.pointerId = e.pointerId;
+          try { dpad.setPointerCapture(e.pointerId); } catch {}
+          applyDpad(e);
+        });
+        dpad.addEventListener("pointermove", (e) => {
+          if (vpadDpadState.pointerId !== e.pointerId) return;
+          e.preventDefault();
+          applyDpad(e);
+        });
+        dpad.addEventListener("pointerup", (e) => releaseDpad(e.pointerId));
+        dpad.addEventListener("pointercancel", (e) => releaseDpad(e.pointerId));
+        dpad.addEventListener("lostpointercapture", (e) => releaseDpad(e.pointerId));
+      }
+
+      // Dual Analog Thumbsticks
+      document.querySelectorAll("#vpadOverlay [data-vstick]").forEach((zone) => {
+        const side = zone.dataset.vstick;
+        const knob = document.getElementById(side === "l" ? "vpadKnobL" : "vpadKnobR");
+        const st = vpadStickState[side];
+
+        const updateStick = (e, forceSend) => {
+          const rect = zone.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const maxR = rect.width * 0.36;
+          let dx = e.clientX - cx;
+          let dy = e.clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxR) {
+            dx = (dx / dist) * maxR;
+            dy = (dy / dist) * maxR;
+          }
+          if (knob) {
+            knob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+          }
+          const nx = Math.round((dx / maxR) * 1000) / 1000;
+          const ny = Math.round((dy / maxR) * 1000) / 1000;
+          const now = performance.now();
+          if (
+            forceSend ||
+            (now - st.lastSent >= 15 && (Math.abs(nx - st.x) >= 0.012 || Math.abs(ny - st.y) >= 0.012))
+          ) {
+            st.x = nx;
+            st.y = ny;
+            st.lastSent = now;
+            vpadSend({ t: "s", side, x: nx, y: ny });
+          }
+        };
+
+        const releaseStick = (pid) => {
+          if (st.pointerId !== pid) return;
+          st.pointerId = null;
+          st.x = 0;
+          st.y = 0;
+          zone.classList.remove("active");
+          if (knob) knob.style.transform = "translate3d(0,0,0)";
+          vpadSend({ t: "s", side, x: 0, y: 0 });
+        };
+
+        zone.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          if (st.pointerId !== null) return;
+          st.pointerId = e.pointerId;
+          zone.classList.add("active");
+          try { zone.setPointerCapture(e.pointerId); } catch {}
+          updateStick(e, true);
+        });
+        zone.addEventListener("pointermove", (e) => {
+          if (st.pointerId !== e.pointerId) return;
+          e.preventDefault();
+          updateStick(e, false);
+        });
+        zone.addEventListener("pointerup", (e) => releaseStick(e.pointerId));
+        zone.addEventListener("pointercancel", (e) => releaseStick(e.pointerId));
+        zone.addEventListener("lostpointercapture", (e) => releaseStick(e.pointerId));
+      });
+
+      // Prevent stuck buttons if user backgrounds app or switches tabs
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && vpadWs) resetAllVpadInputs();
+      });
+      window.addEventListener("blur", () => {
+        if (vpadWs) resetAllVpadInputs();
+      });
     }
 
     boot();

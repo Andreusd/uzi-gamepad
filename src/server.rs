@@ -5,6 +5,7 @@ use crate::rumble::RumblePattern;
 use crate::state::{AppBridge, SettingsPatch};
 use crate::tester::stream_gamepad_tester;
 use crate::tls::{detect_lan_ip, load_or_generate_tls_config, local_hostname};
+use crate::vgamepad::{VirtualPadManager, handle_vpad_ws};
 use anyhow::{Context, Result};
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -33,6 +34,7 @@ const SESSION_COOKIE: &str = "uzigamepad_session";
 pub struct ServerContext {
     pub bridge: Arc<AppBridge>,
     pub auth: Arc<AuthManager>,
+    pub vpad_mgr: Arc<VirtualPadManager>,
 }
 
 type Ctx = Arc<ServerContext>;
@@ -66,7 +68,11 @@ pub async fn run_web_server(
         cfg.web_port, cfg.web_tls, cfg.web_require_pin
     );
 
-    let ctx = Arc::new(ServerContext { bridge, auth });
+    let ctx = Arc::new(ServerContext {
+        bridge,
+        auth,
+        vpad_mgr: Arc::new(VirtualPadManager::new()),
+    });
     let router = create_router(ctx);
     let acceptor = tls_cfg.map(TlsAcceptor::from);
     let port = cfg.web_port;
@@ -197,6 +203,7 @@ fn create_router(ctx: Ctx) -> Router {
         // WebSockets
         .route("/ws/state", get(ws_state))
         .route("/ws/tester", get(ws_tester))
+        .route("/ws/vpad", get(ws_vpad))
         // Public auth API
         .route("/api/info", get(api_info))
         .route("/api/pair", post(api_pair))
@@ -676,5 +683,19 @@ async fn ws_tester(
         );
     };
     ws.on_upgrade(move |socket| stream_gamepad_tester(socket, ev_path, name))
+        .into_response()
+}
+
+async fn ws_vpad(
+    State(ctx): State<Ctx>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    if !is_authorized(&ctx, &headers) {
+        return unauthorized();
+    }
+    let bridge = ctx.bridge.clone();
+    let mgr = ctx.vpad_mgr.clone();
+    ws.on_upgrade(move |socket| handle_vpad_ws(socket, bridge, mgr))
         .into_response()
 }

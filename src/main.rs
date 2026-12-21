@@ -11,6 +11,7 @@ mod state;
 mod tester;
 mod tls;
 mod tray;
+mod vgamepad;
 
 use auth::AuthManager;
 use clap::{Parser, Subcommand};

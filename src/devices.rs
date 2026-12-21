@@ -491,12 +491,20 @@ pub async fn discover_controllers_from(
         let bus = extract_ident_field(ident, "Bus=");
         let vendor = extract_ident_field(ident, "Vendor=");
         let product = extract_ident_field(ident, "Product=");
-        let connection = if bus == "0005" { "BT" } else { "USB" }.to_string();
-
         let raw_name = block
             .get("N")
             .and_then(|n| extract_quoted_name(n))
             .unwrap_or_else(|| format!("Controller {js_index}"));
+
+        let is_virtual = raw_name.starts_with("UziGamepad Virtual");
+        let connection = if is_virtual {
+            "Virtual"
+        } else if bus == "0005" {
+            "BT"
+        } else {
+            "USB"
+        }
+        .to_string();
 
         let uniq_raw = block
             .get("U")
@@ -516,10 +524,16 @@ pub async fn discover_controllers_from(
             .unwrap_or("");
         let (hid_id, hid_driver, hid_dir) = extract_hid_info(sysfs_rel);
 
-        let (battery_percent, battery_status) =
-            read_battery(hid_dir.as_deref(), &mac, sys_conn, allow_bluez_fallback).await;
+        let (battery_percent, battery_status) = if is_virtual {
+            (None, "Phone".to_string())
+        } else {
+            read_battery(hid_dir.as_deref(), &mac, sys_conn, allow_bluez_fallback).await
+        };
 
-        let profile = cfg.get_profile(&mac, &raw_name);
+        let mut profile = cfg.get_profile(&mac, &raw_name);
+        if is_virtual && profile.icon == "🎮" {
+            profile.icon = "📱".to_string();
+        }
         let key = if !mac.is_empty() {
             mac.clone()
         } else if let Some(ref hid) = hid_id {
