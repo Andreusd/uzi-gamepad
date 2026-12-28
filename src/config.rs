@@ -177,7 +177,8 @@ pub fn project_root() -> PathBuf {
     let default_proj = home_dir()
         .join("Documents")
         .join("Projects")
-        .join("UziGamepad");
+        .join("UziGamepad")
+        .join("uzi-gamepad");
     if default_proj.join("icons").is_dir() {
         return default_proj;
     }

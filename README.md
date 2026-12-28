@@ -33,12 +33,12 @@ Modeled after **UziDrive**, **UziMonitor**, and **UziWatch** using the same ligh
 
 Run the installer (builds the Rust release binary, installs `~/.local/bin/uzigamepad`, locked-down root reorder helper + sudoers rule, and systemd user service):
 ```bash
-~/Documents/Projects/UziGamepad/scripts/install.sh
+~/Documents/Projects/UziGamepad/uzi-gamepad/scripts/install.sh
 ```
 
 For upgrades when the root reorder helper is already installed:
 ```bash
-UZIGAMEPAD_SKIP_SUDO=1 ~/Documents/Projects/UziGamepad/scripts/install.sh
+UZIGAMEPAD_SKIP_SUDO=1 ~/Documents/Projects/UziGamepad/uzi-gamepad/scripts/install.sh
 ```
 
 ## CLI Usage
