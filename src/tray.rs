@@ -1,7 +1,7 @@
 //! Native Linux system tray indicator (StatusNotifierItem + DBusMenu) in pure Rust via `zbus`.
 
 use crate::auth::AuthManager;
-use crate::config::{AppConfig, config_path, icons_dir, load_config, project_root, save_config};
+use crate::config::{AppConfig, config_path, icons_dir, load_config, save_config};
 use crate::devices::{
     ControllerInfo, disconnect_bluetooth, discover_controllers, ensure_bluetooth_connectable,
     format_duration, make_player_one, now_epoch_secs, swap_p1_p2,
@@ -1139,12 +1139,6 @@ async fn refresh_state(
 
 pub async fn run_daemon(enable_tray: bool, enable_web: bool) -> Result<(), String> {
     let icons_path = icons_dir();
-    if enable_tray && !icons_path.join("uzigamepad-ok.png").exists() {
-        let gen_script = project_root().join("icons").join("generate_icons.py");
-        if gen_script.exists() {
-            let _ = Command::new("/usr/bin/python3").arg(gen_script).status();
-        }
-    }
 
     let cfg = load_config();
     let auth = Arc::new(

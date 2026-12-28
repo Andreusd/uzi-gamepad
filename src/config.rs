@@ -160,6 +160,11 @@ pub fn home_dir() -> PathBuf {
 }
 
 pub fn config_dir() -> PathBuf {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+        && !xdg.trim().is_empty()
+    {
+        return PathBuf::from(xdg).join("uzigamepad");
+    }
     home_dir().join(".config").join("uzigamepad")
 }
 
@@ -167,35 +172,37 @@ pub fn config_path() -> PathBuf {
     config_dir().join("config.json")
 }
 
-pub fn project_root() -> PathBuf {
-    if let Ok(env_root) = std::env::var("UZIGAMEPAD_PROJECT_ROOT")
-        && !env_root.trim().is_empty()
+pub fn data_dir() -> PathBuf {
+    if let Ok(custom) = std::env::var("UZIGAMEPAD_DATA_DIR")
+        && !custom.trim().is_empty()
     {
-        return PathBuf::from(env_root);
+        return PathBuf::from(custom);
     }
-
-    let default_proj = home_dir()
-        .join("Documents")
-        .join("Projects")
-        .join("UziGamepad")
-        .join("uzi-gamepad");
-    if default_proj.join("icons").is_dir() {
-        return default_proj;
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+        && !xdg.trim().is_empty()
+    {
+        return PathBuf::from(xdg).join("uzigamepad");
     }
-
-    if let Ok(exe) = std::env::current_exe() {
-        for ancestor in exe.ancestors().skip(1) {
-            if ancestor.join("icons").is_dir() {
-                return ancestor.to_path_buf();
-            }
-        }
-    }
-
-    default_proj
+    home_dir().join(".local").join("share").join("uzigamepad")
 }
 
 pub fn icons_dir() -> PathBuf {
-    project_root().join("icons")
+    if let Ok(custom) = std::env::var("UZIGAMEPAD_ICONS_DIR")
+        && !custom.trim().is_empty()
+    {
+        return PathBuf::from(custom);
+    }
+    let installed = data_dir().join("icons");
+    if installed.is_dir() {
+        return installed;
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        let local = cwd.join("icons");
+        if local.is_dir() {
+            return local;
+        }
+    }
+    installed
 }
 
 pub fn load_config() -> AppConfig {
